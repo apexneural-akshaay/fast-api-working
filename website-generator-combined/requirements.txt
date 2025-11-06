@@ -1,0 +1,38 @@
+# AI Website Builder - Requirements
+# Main project dependencies for both backend and development
+
+# Flask Backend Dependencies
+flask==3.0.0
+flask-cors==4.0.0
+python-dotenv==1.0.0
+requests>=2.31.0
+
+# AI/ML Dependencies
+google-genai>=0.3.0
+anthropic>=0.7.0
+
+# Image Processing
+Pillow>=10.0.0
+
+# Development and Testing
+pytest>=7.4.0
+pytest-flask>=1.2.0
+
+# Optional: Production Server (uncomment if deploying)
+# gunicorn>=21.2.0
+# waitress>=2.1.2
+
+# System Dependencies (Windows compatibility)
+# Note: These are automatically installed with Python on most systems
+# subprocess32  # Only needed for Python < 3.2
+# pathlib2      # Only needed for Python < 3.4
+
+# Frontend Dependencies (managed by npm)
+# See frontend/package.json for Node.js dependencies:
+# - React 18.3.1
+# - Vite 5.4.2  
+# - TailwindCSS 3.4.1
+# - Monaco Editor 4.6.0
+# - WebContainer API 1.5.1
+# - Axios 1.7.8
+# - Lucide React 0.344.0
