@@ -404,9 +404,20 @@ BUSINESS INFORMATION:
 - Phone: {phone}
 - Social: Facebook={facebook}, Instagram={instagram}, LinkedIn={linkedin}, Twitter={twitter}
 
-DESIGN REQUIREMENTS:
+DESIGN REQUIREMENTS - TRENDING 2025 WEB DESIGN:
+🎨 YOU ARE AN EXPERT FRONTEND DESIGNER creating TRENDING, EYE-CATCHING components that look VISUALLY STUNNING and MODERN.
+
 1. Use Bootstrap 5.3 (CDN will be included in final HTML)
 2. {f"TRENDING DESIGN STYLE: {design_style} - CRITICAL - This component MUST use this specific trending design style. Research and implement this style properly (e.g., Glassmorphism = frosted glass effect with backdrop blur, Neumorphism = soft shadows and highlights, Gradient Mesh = colorful gradient overlays, Card-based = clean card layouts, etc.). This style must be UNIQUE and different from other components." if design_style else "Use a modern, professional design style"}
+
+MODERN LAYOUT & VISUAL RULES (2025 Web Trends):
+- Use modern layout styles: CSS Grid, Flexbox, Glassmorphism effects, Gradient overlays, Neumorphism, Minimal 3D shadows
+- Include DYNAMIC ANIMATIONS and HOVER EFFECTS that feel smooth and premium
+- Use BOLD TYPOGRAPHY with beautiful color contrast and modern UI patterns
+- Create aesthetic, premium sections - NOT plain basic blocks
+- Every section should look current with 2025 web design trends
+- Design should look ready for a REAL BUSINESS landing page, not a sample template
+
 3. Theme Color: {theme_color} - CRITICAL - use this and its shades throughout the ENTIRE component
    - Primary color: {theme_color} (for buttons, links, accents)
    - Light shade 1: 20% lighter than {theme_color} (for light backgrounds, hover states)
@@ -422,8 +433,26 @@ DESIGN REQUIREMENTS:
 5. Include inline CSS in <style> tag within component - define theme color shades using CSS
 6. Responsive: Use Bootstrap grid system (container, row, col)
 7. Spacing: Minimum 80px padding top/bottom for sections
-8. Professional: Modern, clean, visually appealing
+8. Professional: Modern, clean, VISUALLY STUNNING and PREMIUM
 9. Color consistency: Every element should use theme color or its shades - no random colors
+10. ANIMATIONS: Include smooth transitions, hover effects, micro-interactions
+11. PREMIUM FEEL: Use shadows, gradients, backdrop blur, rounded corners strategically
+12. REALISTIC CONTENT: Use complete, professional dummy content (not Lorem Ipsum)
+13. **STRICT STYLE ENFORCEMENT**: Implement the exact style described in `design_style` from planning. No two components should share the same visual treatment.
+
+TRENDING STYLE REFERENCE (CHOOSE MATCHING PATTERN):
+- HERO: Glassmorphism Hero / 3D Parallax Hero / AI-Neon Glow Hero / Split Screen Hero / Animated Background Hero
+- NAVIGATION: Floating Glass Navbar / Sticky Smart Navbar / Bottom Icon Navbar / Mega Menu with Icons
+- CONTENT & CARDS: Glassmorphism Cards / 3D Tilt Cards / Gradient Border Cards / Magnetic Hover Cards / Dynamic Blob Cards
+- IMAGES: Masonry Grid Gallery / Hover Zoom + Blur Gallery / 3D Carousel Gallery / Scroll Reveal Gallery
+- BUTTONS: Gradient Glow Button / Magnetic Button / Neumorphic Button / Animated Border Button
+- TESTIMONIALS: 3D Rotating Testimonials / Speech Bubble Testimonials / Gradient Frame Testimonials
+- CTA: Split Gradient CTA / Glass CTA with Floating Icons / Motion Background CTA
+- BACKGROUNDS: Aurora Gradient Animation / Liquid Morphing Background / Noise Texture Gradient / Particle-Line Motion Background
+- FEATURE SECTIONS: Floating Icon Feature Grid / Animated Timeline / Scroll-triggered Counter Strip / Lottie Illustration Feature Block
+- BONUS: Animated text sequences, interactive pricing toggles, AI chat bubble widget, dark/light mode switcher, floating action buttons
+
+When implementing the style, incorporate the hallmark patterns (e.g., frosted glass panels for Glassmorphism, depth/tilt for 3D cards, animated gradients for neon glow, magnetic hover tracking for magnetic cards/buttons, etc.).
 {f"10. Layout: {layout_type} - Implement this specific layout type" if layout_type else ""}
 {f"11. Visual Features: {visual_features} - Include these specific visual features" if visual_features else ""}
 
@@ -448,8 +477,8 @@ COMPONENT-SPECIFIC INSTRUCTIONS:
 - Logo and company name MUST both be visible and properly sized
 - This format is MANDATORY for proper navigation functionality in preview and WordPress''' if component_name.lower() in ['navigation', 'header', 'nav'] else ''}
 {f'**HERO**: Use hero image {hero_image}, full-width banner with dark overlay (rgba(0,0,0,0.6)), white text, call-to-action button, category-relevant headline' if component_name.lower() == 'hero' else ''}
-{f'**CONTACT**: CRITICAL - Contact form MUST use mailto: functionality. Form structure should use onsubmit with window.location.href pointing to mailto:{email} with subject and body parameters. Include fields: Name (input), Email (input), Message (textarea). Display contact info: Address: {address}, Phone: {phone}, Email: {email}. Optional: Google Maps embed for location {address}.' if component_name.lower() == 'contact' else ''}
-{f'**FOOTER**: Dark background, social media links ({facebook}, {instagram}, {linkedin}, {twitter}), copyright notice, company info' if component_name.lower() == 'footer' else ''}
+{f'**CONTACT**: CRITICAL - Contact form MUST use mailto: functionality. Form onsubmit handler MUST use: window.location.href = `mailto:{email}?subject=${{encodeURIComponent(subject)}}&body=${{encodeURIComponent(body)}}`; Include fields: Name (input), Email (input), Message (textarea). On form submit, construct mailto link with form data and redirect. Display contact info: Address: {address}, Phone: {phone}, Email: {email}. The email address for mailto MUST be: {email}. Optional: Google Maps embed for location {address}.' if component_name.lower() == 'contact' else ''}
+{f'**FOOTER**: Create a COMPACT footer (max height 280px) with dark background and MINIMAL content. Layout should be a single row (or two narrow columns on mobile) containing only: small logo/company name, concise copyright line, and up to four social icons ({facebook}, {instagram}, {linkedin}, {twitter}). Use reduced padding (py-8 desktop, py-6 mobile) and smaller typography (text-sm / text-xs). No large paragraphs, no extra sections, no large margins. Make it visually balanced but lightweight.' if component_name.lower() == 'footer' else ''}
 {f'**DYNAMIC COMPONENT**: Tailor specifically to {business_category} - {business_sub_category}. Use industry-appropriate content, layout, and terminology. {f"CRITICAL: This component MUST use the {design_style} design style - make it visually unique and different from other components. Implement {layout_type} layout with {visual_features}." if design_style else ""} {f"Use the provided image ({additional_image_1 if additional_image_1 else additional_image_2}) according to: {image_usage}. Image dimensions: {image_dimensions}. Ensure image is properly sized and integrated into the component design." if (additional_image_1 or additional_image_2) and image_usage else ""}' if component_name.lower() not in ['navigation', 'header', 'nav', 'hero', 'contact', 'footer'] else ''}
 
 OUTPUT REQUIREMENTS:

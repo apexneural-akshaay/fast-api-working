@@ -115,6 +115,25 @@ def generate_image_for_component(component_info: Dict, business_category: str,
         return None
 
 
+def _is_permission_error(error: Exception) -> bool:
+    error_text = str(error).lower()
+    if 'permission' in error_text or 'permission_denied' in error_text:
+        return True
+    if '403' in error_text:
+        return True
+    # Check nested args if available
+    if hasattr(error, 'args'):
+        for arg in error.args:
+            if isinstance(arg, dict):
+                if str(arg).lower().find('permission') != -1 or str(arg).lower().find('403') != -1:
+                    return True
+            else:
+                arg_text = str(arg).lower()
+                if 'permission' in arg_text or '403' in arg_text:
+                    return True
+    return False
+
+
 def generate_component(component_name: str, component_purpose: str, form_data: Dict,
                       image_urls: List[str], logo_url: str, theme_color: str,
                       font_name: str, business_category: str, business_sub_category: str,
@@ -122,86 +141,163 @@ def generate_component(component_name: str, component_purpose: str, form_data: D
                       component_design_info: Optional[Dict] = None,
                       image_prompts_info: Optional[Dict] = None) -> Optional[str]:
     """
-    Generate a single component using LLM
-    
-    Args:
-        component_name: Name of the component (e.g., "Navigation", "Hero")
-        component_purpose: Purpose/description of the component
-        form_data: Form data dictionary
-        image_urls: List of image URLs
-        logo_url: Logo URL
-        theme_color: Theme color hex code
-        font_name: Font name
-        business_category: Business category
-        business_sub_category: Business subcategory
-        gemini_client: Gemini client instance
-        bootstrap_files: List of Bootstrap doc file URIs
-        
-    Returns:
-        Generated HTML code for the component or None if failed
+    Generate a single component using LLM with retry, key rotation, and Bootstrap doc refresh
     """
-    try:
-        print(f"[LOG] Generating component: {component_name}...")
-        
-        # Get component prompt
-        component_prompt = get_component_prompt(
-            component_name=component_name,
-            component_purpose=component_purpose,
-            form_data=form_data,
-            image_urls=image_urls,
-            logo_url=logo_url,
-            theme_color=theme_color,
-            font_name=font_name,
-            business_category=business_category,
-            business_sub_category=business_sub_category,
-            component_design_info=component_design_info,
-            image_prompts_info=image_prompts_info
-        )
-        
-        # Build contents list
-        contents = [component_prompt]
-        
-        # Add Bootstrap docs if available
-        if bootstrap_files:
+    print(f"[LOG] Generating component: {component_name}...")
+
+    # Get component prompt once (independent of retries)
+    component_prompt = get_component_prompt(
+        component_name=component_name,
+        component_purpose=component_purpose,
+        form_data=form_data,
+        image_urls=image_urls,
+        logo_url=logo_url,
+        theme_color=theme_color,
+        font_name=font_name,
+        business_category=business_category,
+        business_sub_category=business_sub_category,
+        component_design_info=component_design_info,
+        image_prompts_info=image_prompts_info
+    )
+
+    def build_contents(include_bootstrap: bool) -> List:
+        contents_list = [component_prompt]
+        if include_bootstrap and bootstrap_files:
             for file_uri, mime_type in bootstrap_files:
-                contents.append(types.Part.from_uri(file_uri=file_uri, mime_type=mime_type))
-        
-        # Generate component
-        response = gemini_client.models.generate_content(
-            model="gemini-2.0-flash-exp",
-            contents=contents,
-            config=types.GenerateContentConfig(
-                temperature=0.3,
-                max_output_tokens=16000
+                contents_list.append(types.Part.from_uri(file_uri=file_uri, mime_type=mime_type))
+        return contents_list
+
+    # Retry with key rotation
+    all_keys = _key_manager.get_all_keys()
+    max_retries = len(all_keys) if all_keys else 1
+
+    use_bootstrap_docs = True if bootstrap_files else False
+    last_error: Optional[Exception] = None
+
+    for attempt in range(max_retries):
+        try:
+            print(f"[LOG] Component generation attempt {attempt + 1}/{max_retries} for {component_name}...")
+
+            response = gemini_client.models.generate_content(
+                model="gemini-2.0-flash-exp",
+                contents=build_contents(include_bootstrap=use_bootstrap_docs),
+                config=types.GenerateContentConfig(
+                    temperature=0.3,
+                    max_output_tokens=16000
+                )
             )
-        )
-        
-        if not response.candidates or not response.candidates[0].content:
-            print(f"[WARN] No response for component {component_name}")
-            return None
-        
-        # Extract text from response
-        parts = response.candidates[0].content.parts
-        if not parts:
-            print(f"[WARN] Empty response for component {component_name}")
-            return None
-        
-        component_code = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
-        
-        # Clean up markdown code blocks if present
-        if '```html' in component_code:
-            component_code = component_code.split('```html')[1].split('```')[0].strip()
-        elif '```' in component_code:
-            component_code = component_code.split('```')[1].split('```')[0].strip()
-        
-        print(f"[LOG] ✓ Successfully generated component: {component_name}")
-        return component_code
-        
-    except Exception as e:
-        print(f"[ERROR] Failed to generate component {component_name}: {e}")
+
+            if not response.candidates or not response.candidates[0].content:
+                print(f"[WARN] No response for component {component_name}")
+                last_error = Exception("Empty response from Gemini")
+                continue
+
+            parts = response.candidates[0].content.parts
+            if not parts:
+                print(f"[WARN] Empty response parts for component {component_name}")
+                last_error = Exception("Empty response parts from Gemini")
+                continue
+
+            component_code = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
+
+            if '```html' in component_code:
+                component_code = component_code.split('```html')[1].split('```')[0].strip()
+            elif '```' in component_code:
+                component_code = component_code.split('```')[1].split('```')[0].strip()
+
+            print(f"[LOG] ✓ Successfully generated component: {component_name}")
+            return component_code
+
+        except Exception as e:
+            last_error = e
+            error_str = str(e)
+            is_rate_limit = is_rate_limit_error(e)
+            is_permission = _is_permission_error(e)
+
+            print(f"[WARN] Component generation attempt {attempt + 1} failed for {component_name}: {error_str[:200]}")
+
+            # Handle permission errors (e.g., Bootstrap file access)
+            if is_permission:
+                print(f"[LOG] Permission error detected while generating {component_name}. Refreshing Bootstrap docs accessible to current key...")
+                refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
+                if refreshed_files:
+                    bootstrap_files.clear()
+                    bootstrap_files.extend(refreshed_files)
+                    use_bootstrap_docs = True
+                    print(f"[LOG] Refreshed {len(refreshed_files)} Bootstrap doc(s) for current key")
+                else:
+                    print(f"[WARN] Unable to refresh Bootstrap docs for {component_name}. Will attempt without Bootstrap files.")
+                    bootstrap_files.clear()
+                    use_bootstrap_docs = False
+                # Retry with same key (no rotation)
+                continue
+
+            if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
+                print(f"[LOG] Rate limit detected, rotating to next key...")
+                rotate_gemini_key()
+                gemini_key = get_gemini_key()
+                gemini_client = genai.Client(api_key=gemini_key)
+                # Refresh Bootstrap docs for new key if needed
+                if use_bootstrap_docs:
+                    refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
+                    if refreshed_files:
+                        bootstrap_files.clear()
+                        bootstrap_files.extend(refreshed_files)
+                        print(f"[LOG] Reloaded Bootstrap docs after key rotation ({len(refreshed_files)} file(s))")
+                    else:
+                        print(f"[WARN] Could not load Bootstrap docs after key rotation. Falling back to no Bootstrap docs.")
+                        bootstrap_files.clear()
+                        use_bootstrap_docs = False
+                continue
+
+            # Other errors - rotate if more keys available, otherwise break for fallback
+            if has_multiple_keys() and attempt < max_retries - 1:
+                print(f"[LOG] Switching to next key to retry component generation...")
+                rotate_gemini_key()
+                gemini_key = get_gemini_key()
+                gemini_client = genai.Client(api_key=gemini_key)
+                if use_bootstrap_docs:
+                    refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
+                    if refreshed_files:
+                        bootstrap_files.clear()
+                        bootstrap_files.extend(refreshed_files)
+                        print(f"[LOG] Reloaded Bootstrap docs after key switch ({len(refreshed_files)} file(s))")
+                    else:
+                        bootstrap_files.clear()
+                        use_bootstrap_docs = False
+                continue
+
+            print(f"[ERROR] Failed to generate component {component_name} after attempt {attempt + 1}: {error_str[:200]}")
+
+    # Final fallback: try generating without Bootstrap docs if we haven't already
+    if use_bootstrap_docs:
+        print(f"[WARN] Attempting final fallback for {component_name} without Bootstrap docs...")
+        try:
+            response = gemini_client.models.generate_content(
+                model="gemini-2.0-flash-exp",
+                contents=build_contents(include_bootstrap=False),
+                config=types.GenerateContentConfig(
+                    temperature=0.3,
+                    max_output_tokens=16000
+                )
+            )
+
+            if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
+                component_code = response.candidates[0].content.parts[0].text.strip()
+                if '```html' in component_code:
+                    component_code = component_code.split('```html')[1].split('```')[0].strip()
+                elif '```' in component_code:
+                    component_code = component_code.split('```')[1].split('```')[0].strip()
+                print(f"[LOG] ✓ Successfully generated component without Bootstrap docs: {component_name}")
+                return component_code
+        except Exception as fallback_error:
+            print(f"[ERROR] Fallback without Bootstrap docs failed for {component_name}: {fallback_error}")
+            last_error = fallback_error
+
+    if last_error:
         import traceback
         traceback.print_exc()
-        return None
+    return None
 
 
 def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[str],

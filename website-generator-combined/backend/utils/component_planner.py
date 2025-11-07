@@ -30,12 +30,28 @@ BUSINESS INFORMATION:
 YOUR TASK:
 1. Analyze the business category "{business_category}" and subcategory "{business_sub_category}"
 2. Decide on 4 dynamic components that would be most valuable for this specific industry
-3. Assign UNIQUE, LATEST TRENDING design styles to each component (NO REPETITION):
-   - 2024-2025 Trends: Bento Grid, Glassmorphism, Neumorphism, Brutalism, Minimalism 2.0, Gradient Mesh, Floating Elements, 3D Cards, Micro-interactions, Aurora Backgrounds, Animated Gradients, Split-screen layouts, Asymmetric grids, Hero sections with 3D elements, Card-hover effects, Parallax scrolling, Timeline layouts, Masonry grids, Skeuomorphism revival, Y2K aesthetics, Claymorphism, etc.
-   - Each component MUST have a DIFFERENT trending style from the latest web design trends
-   - Components should NOT look the same - each needs unique visual identity and modern styling
-   - Use LATEST design patterns seen in top websites like Apple, Stripe, Linear, Vercel, etc.
-4. For EACH of the 8 components, decide if it needs an image:
+3. ORDER THE 4 DYNAMIC COMPONENTS PROPERLY (order 3, 4, 5, 6) to create a MEANINGFUL WEBSITE FLOW:
+   - Think about what makes sense for a professional business website
+   - Typical good order: About/Services → Features/Benefits → Social Proof (Testimonials/Portfolio) → Final CTA
+   - For restaurants: Menu → Gallery → Testimonials → Reservations
+   - For tech companies: Services → Features → Case Studies → Pricing
+   - For agencies: About → Portfolio → Process → Testimonials
+   - IMPORTANT: Order components so the website tells a coherent story from top to bottom
+4. Assign UNIQUE, LATEST TRENDING design styles to each component (NO REPETITION):
+   - Choose style names from the curated 2025 trend library below. Select the style that BEST matches the component type and industry.
+   - **HERO STYLES**: Glassmorphism Hero, 3D Parallax Hero, AI/Neon Glow Hero, Split Screen Hero, Animated Background Hero
+   - **NAVIGATION STYLES**: Floating Glass Navbar, Sticky Smart Navbar, Bottom Icon Navbar, Mega Menu with Icons
+   - **CARDS & CONTENT BLOCKS**: Glassmorphism Cards, 3D Tilt Cards, Gradient Border Cards, Magnetic Hover Cards, Dynamic Blob Cards
+   - **IMAGERY/GALLERIES**: Masonry Grid Gallery, Hover Zoom + Blur Gallery, 3D Carousel Gallery, Scroll-triggered Reveal Gallery
+   - **BUTTONS & MICRO-INTERACTIONS**: Gradient Glow Buttons, Magnetic Buttons, Neumorphic Buttons, Animated Border Buttons
+   - **TESTIMONIALS/SOCIAL PROOF**: 3D Rotating Testimonials, Speech Bubble Testimonials, Gradient Frame Testimonials
+   - **CTA/CONVERSION SECTIONS**: Split Gradient CTA, Glass CTA with Floating Icons, Motion Background CTA
+   - **BACKGROUND STYLES**: Aurora Gradient Animation, Liquid Morphing Background, Noise Texture Gradient, Particle/Line Motion Backgrounds
+   - **FEATURE/PROCESS LAYOUTS**: Floating Icon Feature Cards, Animated Timeline, Scroll-triggered Counter Grid, Lottie Illustration Showcase
+   - BONUS IDEAS: Animated text effects, interactive pricing tables, AI chat bubble widgets, dark/light theme switchers, floating action buttons
+   - Each component MUST use a DIFFERENT style name (strictly NO duplication). Set `design_style` to include the exact style name + short descriptor.
+   - Components should NOT look the same - each needs unique visual identity, interactive polish, and modern styling comparable to award-winning 2025 websites (Apple, Stripe, Linear, Vercel, etc.)
+5. For EACH of the 8 components, decide if it needs an image:
    - Navigation: NO (uses logo uploaded by user)
    - Hero: YES (ALWAYS needs hero banner image)
    - 4 Dynamic components: Decide individually based on component type and industry
@@ -58,6 +74,14 @@ COMPONENT STRUCTURE:
   Based on {business_category} - {business_sub_category}, choose 4 components that make sense:
   Examples: Services, About, Features, Portfolio, Testimonials, Team, Process, Pricing, FAQ, Gallery, Menu, Stats, CTA, Timeline, etc.
   These MUST be tailored to the specific industry combination.
+  
+  CRITICAL - PROPER ORDERING (orders 3, 4, 5, 6):
+  - Order 3: Usually About, Services, or What We Do (introduce the business)
+  - Order 4: Usually Features, Benefits, or Services Details (show value)
+  - Order 5: Usually Portfolio, Testimonials, Case Studies (build trust/social proof)
+  - Order 6: Usually CTA, Pricing, FAQ, or Team (conversion/final push)
+  - Make sure the flow makes logical sense for {business_category} - {business_sub_category}
+  
   For EACH dynamic component, decide if it needs an image.
 
 IMAGE PLANNING - ON-DEMAND GENERATION:
@@ -162,6 +186,11 @@ OUTPUT FORMAT (JSON only, no markdown):
 CRITICAL REQUIREMENTS:
 - ALL 8 components MUST be listed in "all_components" array (Navigation, Hero, 4 dynamic, Contact, Footer)
 - Dynamic components MUST be different for different category/subcategory combinations
+- COMPONENT ORDERING IS CRITICAL: The 4 dynamic components (orders 3-6) MUST be ordered to create a LOGICAL, MEANINGFUL website flow
+  * Order should tell a coherent story: Introduction → Value Proposition → Social Proof → Conversion
+  * Think like a professional web designer creating a real business website
+  * Example good flow: Hero → About → Services → Portfolio → Testimonials → Contact
+  * Example bad flow: Hero → Testimonials → About → Services (testimonials before explaining what you do)
 - Each component MUST have a UNIQUE, LATEST 2024-2025 trending design style (NO REPETITION)
 - Use modern design trends: Bento Grid, Glassmorphism, 3D Cards, Aurora Backgrounds, Animated Gradients, Floating Elements, Micro-interactions, Claymorphism, Y2K aesthetics, etc.
 - Components should NOT look the same - each needs unique visual identity, layout, and styling

@@ -671,528 +671,67 @@ class WordPressPublisher:
             style_tags.append(style_match)
         
         print(f"[LOG] Found {len(style_tags)} <style> tag(s) in HTML")
-        
-        # Add comprehensive full-width CSS to override WordPress content width constraints
-        # This targets WordPress theme containers and ensures consistent full-width layout
-        # Excludes WordPress admin bar (#wpadminbar) to preserve it
-        full_width_css = """
-<style type="text/css">
-/* Comprehensive full-width override for WordPress - makes everything consistent */
-/* Reset WordPress theme constraints - but preserve admin bar */
-body, html {
-    width: 100% !important;
-    max-width: 100% !important;
+
+        layout_css = """
+<style id="ai-generated-layout" type="text/css">
+html, body {
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
     overflow-x: hidden !important;
+    background: none !important;
 }
-
-/* Target WordPress content wrappers - exclude admin bar */
-#page, #main, #primary, #content, #wrapper, .site-wrapper, .site-container,
-.site-inner, .site-main, .main-wrapper, .content-wrapper, .page-wrapper,
-.wp-site-blocks, .wp-block-group, .wp-block-columns, .entry-content, .entry,
-.post-content, article, .content-area, .site-content, .main-content,
-.site-main, .main-content-area, .content-container, .page-content,
-.post-wrapper, .entry-wrapper, .entry-container {
-    max-width: 100% !important;
+#page, .site, .site-content, .site-main, .site-container, .site-wrapper,
+.wp-site-blocks, .wp-block-post-content, .wp-block-group, .wp-block-group__inner-container,
+.entry-content, .entry-content > *, .content-area, .page-content, article, .post, .post-content,
+.main-wrapper, .page-wrapper, .entry-wrapper, .entry-container {
     width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-}
-
-/* Override container classes - make them full-width */
-.container, .container-fluid, .wp-block-group__inner-container,
-.container-sm, .container-md, .container-lg, .container-xl, .container-xxl,
-.wrap, .wrapper, .site-wrap, .main-wrap, .content-wrap {
     max-width: 100% !important;
-    width: 100% !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-}
-
-/* Make sections and main content divs full-width */
-section, .section, .hero-section, .about-section, .services-section,
-.contact-section {
-    max-width: 100% !important;
-    width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-}
-
-/* Target divs that contain content - use attribute selectors carefully */
-div.entry-content, div.post-content, div.content, div.main-content,
-div[class*="entry"], div[class*="post"] {
-    max-width: 100% !important;
-    width: 100% !important;
-}
-
-/* Specific WordPress classes that constrain width */
-.alignwide, .alignfull, .wp-block-group__inner-container {
-    max-width: 100% !important;
-    width: 100% !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-}
-
-/* Ensure header and navigation are full-width (but not admin bar) */
-header:not(#wpadminbar), .site-header, .main-header, .header-wrapper,
-nav, .site-navigation, .main-navigation, .navbar {
-    max-width: 100% !important;
-    width: 100% !important;
-}
-
-/* Ensure footer is full-width */
-footer, .site-footer, .main-footer, .footer-wrapper {
-    max-width: 100% !important;
-    width: 100% !important;
-}
-
-/* Override Bootstrap containers if present */
-.container-fluid {
-    width: 100% !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-}
-
-/* Ensure child elements within containers can be full-width */
-.container > *, .container-fluid > *, .wp-block-group > *,
-.entry-content > *, .post-content > * {
-    max-width: 100% !important;
-}
-
-/* Target common WordPress post content areas */
-.single-post .entry-content,
-.single .entry-content,
-.post .entry-content,
-.page .entry-content,
-.entry .entry-content {
-    max-width: 100% !important;
-    width: 100% !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-}
-
-/* Remove any auto margins that center content - set to 0 for full-width */
-.entry-content, .post-content, article, .entry {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-}
-
-/* Override any inline max-width styles */
-[style*="max-width"]:not(#wpadminbar):not(#wpadminbar *) {
-    max-width: 100% !important;
-}
-
-/* Ensure body direct children are full-width */
-body > div:not(#wpadminbar):not(#wpadminbar *),
-body > main, body > article, body > section {
-    max-width: 100% !important;
-    width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-}
-
-/* Fix for WordPress themes that use centered content with max-width */
-body.single-post, body.single, body.page {
-    max-width: 100% !important;
-}
-
-body.single-post .site, body.single .site, body.page .site {
-    max-width: 100% !important;
-    width: 100% !important;
-}
-
-/* Hide WordPress post metadata and unwanted elements - COMPREHENSIVE */
-.entry-meta, .post-meta, .entry-footer, .post-footer,
-.byline, .posted-on, .author, .entry-author,
-.posted-by, .written-by, [class*="meta"], [class*="author"],
-[class*="posted"], [class*="date"], [class*="published"],
-.entry-date, .post-date, .published-date,
-.cat-links, .tags-links, .entry-categories, .entry-tags,
-.post-categories, .post-tags, .entry-terms,
-[class*="cat"], [class*="tag"], [class*="category"],
-[class*="taxonomy"], [class*="term"] {
-    display: none !important;
-    visibility: hidden !important;
-    height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
 }
-
-/* Hide entry header metadata that appears at top */
-.entry-header .entry-title + *,
-.entry-header .entry-meta,
-.entry-header .byline,
-.entry-header .posted-on,
-.post-header .post-meta,
-.post-header .byline,
-.single-post .entry-header .entry-meta,
-.single .entry-header .entry-meta,
-.page .entry-header .entry-meta {
-    display: none !important;
-    visibility: hidden !important;
-    height: 0 !important;
+body.single, body.single-post, body.page {
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
 }
-
-/* Hide any text that says "Written by" or "in" or contains site name + AI Solutions */
-.entry-header:after,
-.entry-header::after,
-.post-header:after,
-.post-header::after {
-    display: none !important;
-    content: none !important;
-}
-
-/* Hide entry title area if it contains unwanted text - will be handled by JS */
-.entry-title-wrapper,
-.post-title-wrapper {
-    display: none !important;
-}
-
-/* Hide comments section */
-.comments-area, #comments, .comments, .comment-respond,
-.comment-form, .comment-list, .comment-reply-link,
-.post-comments, .entry-comments, [class*="comment"],
-#respond, #commentform, .comment-form-comment,
-.comment-reply-title, .comment-form-author,
-.comment-form-email, .comment-form-url,
-.comment-form-cookies-consent, .form-submit {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide breadcrumbs and navigation links */
-.breadcrumbs, .breadcrumb, .entry-breadcrumbs,
-.post-navigation, .post-navigation-wrapper,
-.nav-links, .nav-previous, .nav-next,
-.page-links, .wp-block-post-navigation-link,
-[class*="breadcrumb"], [class*="navigation"] {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide "Written by" and similar author text */
-.entry-author-name, .author-name, .vcard .fn,
-.author-info, .author-bio, .author-description,
-[class*="written"], [class*="by-author"], [class*="byline"],
-[class*="author-info"], [class*="author-bio"],
-.entry-author, .post-author, .author-link,
-span.byline, span.author, div.byline, div.author {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide any text containing "Written by" using more specific selectors */
-.entry-meta > span:first-child,
-.entry-meta > span:last-child,
-.entry-meta > span,
-.post-meta > span:first-child,
-.post-meta > span:last-child,
-.post-meta > span,
-.entry-meta > *,
-.post-meta > * {
-    display: none !important;
-    visibility: hidden !important;
-    height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-}
-
-/* Hide "in" text and category links - ALL variations */
-.entry-meta .sep,
-.post-meta .sep,
-.entry-meta .separator,
-.post-meta .separator,
-.entry-meta a:not(.url),
-.post-meta a:not(.url),
-.entry-meta a,
-.post-meta a,
-.entry-meta span,
-.post-meta span,
-.entry-meta p,
-.post-meta p,
-.entry-meta div,
-.post-meta div {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide entire entry header metadata area */
-.entry-header .entry-meta-wrapper,
-.entry-header .post-meta-wrapper,
-.post-header .post-meta-wrapper,
-.post-header .entry-meta-wrapper {
-    display: none !important;
-    visibility: hidden !important;
-    height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-}
-
-/* Hide entry header meta if present */
-.entry-header .entry-meta,
-.entry-header .byline,
-.entry-header .posted-on {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide any "in" text related to categories/tags */
-.entry-meta .cat-links::before,
-.entry-meta .tags-links::before,
-.post-meta .cat-links::before,
-.post-meta .tags-links::before {
-    display: none !important;
-}
-
-/* Hide WordPress post navigation at bottom */
-.post-navigation, .entry-navigation,
-.navigation.post-navigation {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide any footer meta in posts */
-.entry-footer .entry-meta,
-.post-footer .post-meta {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide specific WordPress Twenty themes metadata */
-.entry-meta-wrapper, .post-meta-wrapper {
-    display: none !important;
-}
-
-/* Hide any remaining WordPress post info */
-.entry-info, .post-info, .article-info,
-.posted-in, .published-in, .in-category,
-[class*="entry-info"], [class*="post-info"] {
-    display: none !important;
-    visibility: hidden !important;
-}
-
-/* Hide pagination and related posts */
-.pagination, .page-numbers, .nav-links,
-.related-posts, .related-articles, .post-related {
-    display: none !important;
-}
-
-/* Hide social sharing buttons that might appear */
-.share-buttons, .social-share, .share-links,
-[class*="share"], [class*="social"] {
+.wp-block-spacer, .site-header, .entry-header, .entry-footer,
+.post-navigation, .navigation, .comments-area {
     display: none !important;
 }
 </style>
-<script type="text/javascript">
-// Additional JavaScript to hide any remaining metadata elements
-(function() {
-    function hideMetadata() {
-        // Hide ALL elements containing "Written by", "Posted by", "in", "AI Solutions" text
-        var elements = document.querySelectorAll('*');
-        for (var i = 0; i < elements.length; i++) {
-            var text = (elements[i].textContent || '').trim();
-            var shouldHide = false;
-            
-            // Check for unwanted text patterns
-            if (text.indexOf('Written by') !== -1 || 
-                text.indexOf('Posted by') !== -1 || 
-                text.indexOf('Written by in') !== -1 ||
-                text === 'in' ||
-                text === 'Written by' ||
-                (text.indexOf('AI Solutions') !== -1 && text.indexOf('Written by') !== -1) ||
-                (text.indexOf('apex Neural') !== -1 && text.indexOf('AI Solutions') !== -1 && text.indexOf('Written by') !== -1)) {
-                shouldHide = true;
-            }
-            
-            // Hide if it matches patterns or is in meta-related parent
-            if (shouldHide) {
-                var parent = elements[i].parentElement;
-                var isMetaRelated = false;
-                
-                if (parent) {
-                    var parentClass = parent.className || '';
-                    var parentId = parent.id || '';
-                    isMetaRelated = parentClass.indexOf('meta') !== -1 || 
-                                   parentClass.indexOf('author') !== -1 || 
-                                   parentClass.indexOf('entry-meta') !== -1 || 
-                                   parentClass.indexOf('post-meta') !== -1 ||
-                                   parentClass.indexOf('entry-header') !== -1 ||
-                                   parentClass.indexOf('post-header') !== -1 ||
-                                   parentId.indexOf('meta') !== -1;
-                }
-                
-                // Hide if it's meta-related or contains unwanted text
-                if (isMetaRelated || shouldHide) {
-                    elements[i].style.display = 'none';
-                    elements[i].style.visibility = 'hidden';
-                    elements[i].style.height = '0';
-                    elements[i].style.margin = '0';
-                    elements[i].style.padding = '0';
-                    elements[i].style.overflow = 'hidden';
-                }
-            }
-        }
-        
-        // Hide ALL meta sections regardless of content
-        var metaSections = document.querySelectorAll('.entry-meta, .post-meta, .entry-footer, .post-footer, [class*="meta"], [class*="author"], [class*="byline"]');
-        for (var j = 0; j < metaSections.length; j++) {
-            metaSections[j].style.display = 'none';
-            metaSections[j].style.visibility = 'hidden';
-            metaSections[j].style.height = '0';
-            metaSections[j].style.margin = '0';
-            metaSections[j].style.padding = '0';
-            metaSections[j].style.overflow = 'hidden';
-        }
-        
-        // Hide entry header if it contains unwanted text - MORE AGGRESSIVE
-        var entryHeaders = document.querySelectorAll('.entry-header, .post-header, .entry-title, .post-title');
-        for (var k = 0; k < entryHeaders.length; k++) {
-            var headerText = (entryHeaders[k].textContent || '').trim();
-            var shouldHideHeader = false;
-            
-            // Check for various unwanted patterns
-            if (headerText.indexOf('Written by') !== -1 || 
-                headerText.indexOf('Posted by') !== -1 ||
-                headerText.indexOf(' in ') !== -1 ||
-                headerText === 'in' ||
-                (headerText.indexOf('AI Solutions') !== -1 && headerText.indexOf('Written by') !== -1) ||
-                (headerText.indexOf('apex Neural') !== -1 && headerText.indexOf('AI Solutions') !== -1 && headerText.indexOf('Written by') !== -1)) {
-                shouldHideHeader = true;
-            }
-            
-            if (shouldHideHeader) {
-                // Hide the entire element
-                entryHeaders[k].style.display = 'none';
-                entryHeaders[k].style.visibility = 'hidden';
-                entryHeaders[k].style.height = '0';
-                entryHeaders[k].style.margin = '0';
-                entryHeaders[k].style.padding = '0';
-                entryHeaders[k].style.overflow = 'hidden';
-                
-                // Also hide any meta inside
-                var metaInHeader = entryHeaders[k].querySelector('.entry-meta, .post-meta, .byline, [class*="meta"], [class*="author"]');
-                if (metaInHeader) {
-                    metaInHeader.style.display = 'none';
-                    metaInHeader.style.visibility = 'hidden';
-                    metaInHeader.style.height = '0';
-                }
-            }
-        }
-        
-        // Also hide any parent elements that contain unwanted text
-        var allDivs = document.querySelectorAll('div, p, span, h1, h2, h3, h4, h5, h6');
-        for (var m = 0; m < allDivs.length; m++) {
-            var divText = (allDivs[m].textContent || '').trim();
-            if ((divText.indexOf('Written by') !== -1 && divText.indexOf('AI Solutions') !== -1) ||
-                (divText.indexOf('apex Neural') !== -1 && divText.indexOf('AI Solutions') !== -1 && divText.indexOf('Written by') !== -1)) {
-                // Hide this entire element
-                allDivs[m].style.display = 'none';
-                allDivs[m].style.visibility = 'hidden';
-                allDivs[m].style.height = '0';
-                allDivs[m].style.margin = '0';
-                allDivs[m].style.padding = '0';
-                allDivs[m].style.overflow = 'hidden';
-            }
-        }
-        
-        // Hide any text nodes directly containing unwanted text
-        var walker = document.createTreeWalker(
-            document.body,
-            NodeFilter.SHOW_TEXT,
-            null,
-            false
-        );
-        var textNode;
-        while (textNode = walker.nextNode()) {
-            var text = textNode.textContent.trim();
-            if (text === 'in' || text === 'Written by' || text.indexOf('Written by') === 0) {
-                var parent = textNode.parentElement;
-                if (parent && (parent.className.indexOf('meta') !== -1 || 
-                              parent.className.indexOf('entry') !== -1 ||
-                              parent.className.indexOf('post') !== -1)) {
-                    parent.style.display = 'none';
-                    parent.style.visibility = 'hidden';
-                }
-            }
-        }
-    }
-    
-    // Run immediately and after DOM loads
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', hideMetadata);
-    } else {
-        hideMetadata();
-    }
-    
-    // Also run after a short delay to catch dynamically loaded content
-    setTimeout(hideMetadata, 500);
-})();
-</script>
 """
-        
-        # Insert full-width CSS with maximum priority
-        # Try multiple insertion points to ensure it's loaded
-        css_inserted = False
-        
-        # Method 1: Insert right after opening <head> tag (highest priority)
+
+        css_injected = False
         if '<head>' in html_content:
-            html_content = html_content.replace('<head>', '<head>' + full_width_css, 1)
-            css_inserted = True
-            print(f"[LOG] CSS inserted after <head> tag")
+            html_content = html_content.replace('<head>', '<head>' + layout_css, 1)
+            css_injected = True
+            print("[LOG] Injected layout CSS after <head>")
         elif re.search(r'<head[^>]*>', html_content, re.IGNORECASE):
-            # Head tag exists but might be different format
-            html_content = re.sub(r'<head[^>]*>', lambda m: m.group(0) + full_width_css, html_content, count=1, flags=re.IGNORECASE)
-            css_inserted = True
-            print(f"[LOG] CSS inserted after <head> tag (different format)")
-        elif '<html' in html_content:
-            # If no head tag, add it
-            html_content = re.sub(r'<html[^>]*>', lambda m: m.group(0) + '<head>' + full_width_css + '</head>', html_content, count=1, flags=re.IGNORECASE)
-            css_inserted = True
-            print(f"[LOG] CSS inserted with new <head> tag")
-        
-        # Method 2: Also add at end of body as fallback (if head insertion failed)
-        if not css_inserted and '</body>' in html_content:
-            html_content = html_content.replace('</body>', full_width_css + '</body>', 1)
-            print(f"[LOG] CSS inserted before </body> tag (fallback)")
-        elif not css_inserted:
-            # Last resort: add at the very beginning
-            html_content = full_width_css + html_content
-            print(f"[LOG] CSS inserted at beginning of HTML (last resort)")
-        
-        # Ensure all style tags have type="text/css" to help WordPress preserve them
-        html_content = re.sub(
-            r'<style(?=\s|>)',
-            r'<style type="text/css"',
-            html_content,
-            flags=re.IGNORECASE
-        )
-        
-        # Wrap entire HTML in Gutenberg HTML block to preserve raw HTML
-        # This is the most reliable way to prevent WordPress from filtering HTML
-        gutenberg_wrapper = '<!-- wp:html -->\n' + html_content + '\n<!-- /wp:html -->'
-        
-        # However, if the HTML already contains Gutenberg blocks, don't double-wrap
+            html_content = re.sub(r'<head[^>]*>', lambda m: m.group(0) + layout_css, html_content, count=1, flags=re.IGNORECASE)
+            css_injected = True
+            print("[LOG] Injected layout CSS after formatted <head>")
+        elif '</body>' in html_content:
+            html_content = html_content.replace('</body>', layout_css + '</body>', 1)
+            css_injected = True
+            print("[LOG] Injected layout CSS before </body>")
+        else:
+            html_content = layout_css + html_content
+            css_injected = True
+            print("[LOG] Prepended layout CSS (fallback)")
+
+        # Pass the generated HTML straight through without injecting extra styling
+        # Wrap in a Gutenberg HTML block to preserve raw markup
         if '<!-- wp:' not in html_content and '<!-- /wp:' not in html_content:
-            html_content = gutenberg_wrapper
-            print(f"[LOG] Wrapped HTML in Gutenberg HTML block to preserve raw HTML")
-        
-        # Log content preview for debugging
+            html_content = '<!-- wp:html -->\n' + html_content + '\n<!-- /wp:html -->'
+
         print(f"[LOG] HTML content length: {len(html_content)} characters")
         print(f"[LOG] HTML contains <style>: {'<style' in html_content}")
         print(f"[LOG] HTML contains <img>: {'<img' in html_content}")
         print(f"[LOG] HTML contains Gutenberg blocks: {'<!-- wp:' in html_content}")
-        print(f"[LOG] Full-width CSS added to override WordPress constraints")
         
         # Create and publish post
         # WordPress may filter HTML content, so we need to ensure it's preserved
