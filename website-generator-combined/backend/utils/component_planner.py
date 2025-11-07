@@ -17,7 +17,7 @@ def get_planning_prompt(form_data: Dict) -> str:
     services_list = [s.strip() for s in services_text.split('\n') if s.strip()] if services_text else []
     theme_color = form_data.get('themeColor', '#4f46e5')
     
-    return f"""You are an expert web developer planning a professional website structure.
+    return f"""You are an expert web developer planning a professional website structure with TRENDING 2024-2025 design patterns.
 
 BUSINESS INFORMATION:
 - Business Name: {business_name}
@@ -30,118 +30,147 @@ BUSINESS INFORMATION:
 YOUR TASK:
 1. Analyze the business category "{business_category}" and subcategory "{business_sub_category}"
 2. Decide on 4 dynamic components that would be most valuable for this specific industry
-3. Assign UNIQUE, TRENDING design styles to each component (NO REPETITION):
-   - Glassmorphism, Neumorphism, Brutalism, Minimalism, Gradient Mesh, Card-based, Split-screen, Asymmetric, Grid-based, Timeline, Masonry, Parallax, etc.
-   - Each component MUST have a DIFFERENT trending style
-   - Components should NOT look the same - each needs unique visual identity
-4. Plan where images should be used (hero + 2 additional images)
-5. Generate detailed image prompts for the 2 additional images (should be relevant to category/subcategory, NOT user text)
-6. Specify image dimensions and how each image should be used in its component
+3. Assign UNIQUE, LATEST TRENDING design styles to each component (NO REPETITION):
+   - 2024-2025 Trends: Bento Grid, Glassmorphism, Neumorphism, Brutalism, Minimalism 2.0, Gradient Mesh, Floating Elements, 3D Cards, Micro-interactions, Aurora Backgrounds, Animated Gradients, Split-screen layouts, Asymmetric grids, Hero sections with 3D elements, Card-hover effects, Parallax scrolling, Timeline layouts, Masonry grids, Skeuomorphism revival, Y2K aesthetics, Claymorphism, etc.
+   - Each component MUST have a DIFFERENT trending style from the latest web design trends
+   - Components should NOT look the same - each needs unique visual identity and modern styling
+   - Use LATEST design patterns seen in top websites like Apple, Stripe, Linear, Vercel, etc.
+4. For EACH of the 8 components, decide if it needs an image:
+   - Navigation: NO (uses logo uploaded by user)
+   - Hero: YES (ALWAYS needs hero banner image)
+   - 4 Dynamic components: Decide individually based on component type and industry
+   - Contact: NO
+   - Footer: NO
+5. For each component that needs an image, generate:
+   - Detailed image generation prompt (relevant to category/subcategory, NOT user-specific text)
+   - Image dimensions (e.g., 1920x600, 1200x800, 800x600, 600x600)
+   - Aspect ratio (e.g., 16:9, 4:3, 1:1, 16:5)
+   - How the image should be used in the component
 
 COMPONENT STRUCTURE:
 - Fixed Components (already decided):
-  1. Navigation/Header - with logo
-  2. Hero - with hero image
-  3. Contact - with mailto form, address, location
-  4. Footer - with social links, copyright
+  1. Navigation/Header - Logo from user (no generated image)
+  2. Hero - MUST have hero image
+  3. Contact - NO image
+  4. Footer - NO image
 
-- Dynamic Components (YOU DECIDE 4):
+- Dynamic Components (YOU DECIDE 4 based on category/subcategory):
   Based on {business_category} - {business_sub_category}, choose 4 components that make sense:
-  Examples: Services, About, Features, Portfolio, Testimonials, Team, Process, Pricing, FAQ, Gallery, Menu, etc.
+  Examples: Services, About, Features, Portfolio, Testimonials, Team, Process, Pricing, FAQ, Gallery, Menu, Stats, CTA, Timeline, etc.
   These MUST be tailored to the specific industry combination.
+  For EACH dynamic component, decide if it needs an image.
 
-IMAGE PLANNING:
-- Hero Image: Already planned (rectangular, category/subcategory themed)
-- Additional Image 1: Decide which component needs it and create prompt
-- Additional Image 2: Decide which component needs it and create prompt
-- Image prompts should focus on the INDUSTRY/CATEGORY, not specific business details
+IMAGE PLANNING - ON-DEMAND GENERATION:
+- We will generate images ON-DEMAND as we build each component
+- Total images to generate: 1 (Hero) + 0-4 (dynamic components that need images)
+- Hero Image: ALWAYS required - rectangular banner (1920x600 recommended)
+- Dynamic Component Images: Decide individually for each of the 4 dynamic components
+- Each image prompt should focus on the INDUSTRY/CATEGORY, not specific business details
 - Images should be visually relevant to {business_category} - {business_sub_category}
 
 OUTPUT FORMAT (JSON only, no markdown):
 {{
-  "dynamic_components": [
+  "all_components": [
     {{
-      "name": "Component Name",
+      "name": "Navigation",
+      "purpose": "Navigation bar with logo and menu links",
+      "order": 1,
+      "needs_image": false,
+      "design_style": "Modern sticky navigation with backdrop blur"
+    }},
+    {{
+      "name": "Hero",
+      "purpose": "Hero section with banner image",
+      "order": 2,
+      "needs_image": true,
+      "image_prompt": "Generate 1 professional, high-quality RECTANGULAR hero banner image (1920x600 pixels, 16:5 aspect ratio) that visually represents the business category '{business_category}' and subcategory '{business_sub_category}'. CRITICAL: Focus on the BUSINESS CATEGORY and SUBCATEGORY industry, NOT specific services. Ultra-professional, premium business quality. Modern, sleek, visually stunning. Clean composition with space for text overlay. Theme color: {theme_color}. Industry-specific imagery for {business_category} - {business_sub_category} category.",
+      "image_dimensions": "1920x600",
+      "image_aspect_ratio": "16:5",
+      "image_usage": "Full-width hero banner with text overlay",
+      "design_style": "Hero section with latest 2024-2025 trending design (animated gradients, floating elements, or 3D effects)"
+    }},
+    {{
+      "name": "Dynamic Component 1 Name",
       "purpose": "What this component does for this business type",
       "order": 3,
-      "design_style": "Unique trending design style (e.g., Glassmorphism, Neumorphism, Gradient Mesh, Card-based, Split-screen, Asymmetric, Grid-based, Timeline, Masonry, Parallax, Brutalism, Minimalism, etc.) - MUST be different from other components",
-      "layout_type": "Layout description (e.g., 2-column, 3-column grid, full-width, centered, asymmetric, etc.)",
-      "visual_features": "Specific visual features (e.g., rounded corners, shadows, gradients, borders, animations, etc.)",
       "needs_image": true/false,
-      "image_placement": "description of where image goes in component",
-      "image_dimensions": "Recommended image dimensions (e.g., 800x600, 1200x800, square, etc.)",
-      "image_usage": "How the image should be used (background, side image, card image, overlay, etc.)"
+      "image_prompt": "IF needs_image=true: Detailed prompt for generating professional image for {business_category} - {business_sub_category}. Include dimensions (e.g., 1200x800 pixels), aspect ratio (e.g., 3:2), style (professional, modern, business-appropriate), color scheme matching theme {theme_color}, and industry relevance. Focus on CATEGORY/SUBCATEGORY, not specific business details.",
+      "image_dimensions": "e.g., 1200x800, 800x600, 600x600",
+      "image_aspect_ratio": "e.g., 3:2, 4:3, 1:1",
+      "image_usage": "How image is used (background, side image, card image, overlay, grid item, etc.)",
+      "design_style": "LATEST 2024-2025 trending style #1 (e.g., Bento Grid, Glassmorphism, 3D Cards, Aurora Background, etc.) - MUST be unique and modern",
+      "layout_type": "Layout description (e.g., asymmetric grid, centered cards, split-screen, etc.)",
+      "visual_features": "Specific modern features (e.g., micro-interactions, hover effects, animated gradients, floating shadows, etc.)"
     }},
     {{
-      "name": "Component Name",
+      "name": "Dynamic Component 2 Name",
       "purpose": "What this component does",
       "order": 4,
-      "design_style": "DIFFERENT trending style from component 3",
-      "layout_type": "Layout description",
-      "visual_features": "Specific visual features",
       "needs_image": true/false,
-      "image_placement": "description",
-      "image_dimensions": "Recommended dimensions",
-      "image_usage": "How image should be used"
+      "image_prompt": "IF needs_image=true: [Image prompt following same format as above]",
+      "image_dimensions": "e.g., 1200x800",
+      "image_aspect_ratio": "e.g., 3:2",
+      "image_usage": "How image is used",
+      "design_style": "LATEST 2024-2025 trending style #2 - DIFFERENT from component 3 - must be unique",
+      "layout_type": "Layout description",
+      "visual_features": "Specific modern features"
     }},
     {{
-      "name": "Component Name",
+      "name": "Dynamic Component 3 Name",
       "purpose": "What this component does",
       "order": 5,
-      "design_style": "DIFFERENT trending style from components 3 and 4",
-      "layout_type": "Layout description",
-      "visual_features": "Specific visual features",
       "needs_image": true/false,
-      "image_placement": "description",
-      "image_dimensions": "Recommended dimensions",
-      "image_usage": "How image should be used"
+      "image_prompt": "IF needs_image=true: [Image prompt]",
+      "image_dimensions": "e.g., 800x600",
+      "image_aspect_ratio": "e.g., 4:3",
+      "image_usage": "How image is used",
+      "design_style": "LATEST 2024-2025 trending style #3 - DIFFERENT from components 3 and 4",
+      "layout_type": "Layout description",
+      "visual_features": "Specific modern features"
     }},
     {{
-      "name": "Component Name",
+      "name": "Dynamic Component 4 Name",
       "purpose": "What this component does",
       "order": 6,
-      "design_style": "DIFFERENT trending style from components 3, 4, and 5",
-      "layout_type": "Layout description",
-      "visual_features": "Specific visual features",
       "needs_image": true/false,
-      "image_placement": "description",
-      "image_dimensions": "Recommended dimensions",
-      "image_usage": "How image should be used"
+      "image_prompt": "IF needs_image=true: [Image prompt]",
+      "image_dimensions": "e.g., 1200x800",
+      "image_aspect_ratio": "e.g., 3:2",
+      "image_usage": "How image is used",
+      "design_style": "LATEST 2024-2025 trending style #4 - DIFFERENT from all previous components",
+      "layout_type": "Layout description",
+      "visual_features": "Specific modern features"
+    }},
+    {{
+      "name": "Contact",
+      "purpose": "Contact form with mailto functionality",
+      "order": 7,
+      "needs_image": false,
+      "design_style": "Clean contact form with modern styling"
+    }},
+    {{
+      "name": "Footer",
+      "purpose": "Footer with social links and copyright",
+      "order": 8,
+      "needs_image": false,
+      "design_style": "Modern footer with social icons"
     }}
   ],
-  "image_plan": {{
-    "hero_image": {{
-      "purpose": "Hero section banner",
-      "prompt": "Professional rectangular hero image for {business_category} - {business_sub_category} industry"
-    }},
-    "additional_image_1": {{
-      "component": "Component Name that uses this",
-      "purpose": "Why this image is needed",
-      "prompt": "Detailed prompt for generating image relevant to {business_category} - {business_sub_category} category. Include: aspect ratio, dimensions, style (professional, modern, business-appropriate), color scheme matching theme, and how it relates to the component it will be used in. NOT user-specific text.",
-      "dimensions": "Recommended dimensions (e.g., 1200x800, 800x600, square, etc.)",
-      "aspect_ratio": "Aspect ratio (e.g., 16:9, 4:3, 1:1, etc.)",
-      "style_notes": "Visual style notes for the image"
-    }},
-    "additional_image_2": {{
-      "component": "Component Name that uses this",
-      "purpose": "Why this image is needed",
-      "prompt": "Detailed prompt for generating image relevant to {business_category} - {business_sub_category} category. Include: aspect ratio, dimensions, style (professional, modern, business-appropriate), color scheme matching theme, and how it relates to the component it will be used in. NOT user-specific text.",
-      "dimensions": "Recommended dimensions (e.g., 1200x800, 800x600, square, etc.)",
-      "aspect_ratio": "Aspect ratio (e.g., 16:9, 4:3, 1:1, etc.)",
-      "style_notes": "Visual style notes for the image"
-    }}
-  }},
-  "component_order": [1, 2, 3, 4, 5, 6, 7, 8],
-  "notes": "Any specific considerations for {business_category} - {business_sub_category} website"
+  "notes": "Industry-specific components for {business_category} - {business_sub_category}. Each component has UNIQUE trending 2024-2025 design style. Images planned for on-demand generation."
 }}
 
 CRITICAL REQUIREMENTS:
+- ALL 8 components MUST be listed in "all_components" array (Navigation, Hero, 4 dynamic, Contact, Footer)
 - Dynamic components MUST be different for different category/subcategory combinations
-- Each component MUST have a UNIQUE trending design style (NO REPETITION)
+- Each component MUST have a UNIQUE, LATEST 2024-2025 trending design style (NO REPETITION)
+- Use modern design trends: Bento Grid, Glassmorphism, 3D Cards, Aurora Backgrounds, Animated Gradients, Floating Elements, Micro-interactions, Claymorphism, Y2K aesthetics, etc.
 - Components should NOT look the same - each needs unique visual identity, layout, and styling
+- For components with needs_image=true, include detailed image_prompt with dimensions and aspect ratio
 - Image prompts should focus on industry/type, NOT specific business details
-- Image prompts must include dimensions, aspect ratio, and style notes
 - All components should use theme color {theme_color} in shades/variations
+- Hero ALWAYS has needs_image=true
+- Navigation, Contact, Footer ALWAYS have needs_image=false
+- Dynamic components: decide individually if they need images based on component type and industry
 - Return ONLY valid JSON, no markdown, no explanations"""
 
 
@@ -205,15 +234,36 @@ def plan_website_components(form_data: Dict) -> Dict:
                 plan_data = json.loads(plan_text)
                 
                 # Validate structure
-                if 'dynamic_components' not in plan_data:
-                    raise Exception("Invalid plan: missing dynamic_components")
-                if len(plan_data['dynamic_components']) != 4:
-                    raise Exception(f"Invalid plan: expected 4 dynamic components, got {len(plan_data['dynamic_components'])}")
-                if 'image_plan' not in plan_data:
-                    raise Exception("Invalid plan: missing image_plan")
+                if 'all_components' not in plan_data:
+                    raise Exception("Invalid plan: missing all_components")
+                if len(plan_data['all_components']) != 8:
+                    raise Exception(f"Invalid plan: expected 8 components, got {len(plan_data['all_components'])}")
                 
-                print(f"[LOG] Successfully planned {len(plan_data['dynamic_components'])} dynamic components")
-                print(f"[LOG] Components: {[c['name'] for c in plan_data['dynamic_components']]}")
+                # Extract dynamic components (components 3-6) for backward compatibility
+                all_components = plan_data['all_components']
+                dynamic_components = [c for c in all_components if c.get('order', 0) in [3, 4, 5, 6]]
+                
+                # Create backward-compatible structure
+                plan_data['dynamic_components'] = dynamic_components
+                
+                # Build image_plan for backward compatibility (will be replaced with on-demand generation)
+                image_plan = {}
+                for comp in all_components:
+                    if comp.get('needs_image'):
+                        comp_name = comp.get('name', '')
+                        if comp_name == 'Hero':
+                            image_plan['hero_image'] = {
+                                'purpose': 'Hero section banner',
+                                'prompt': comp.get('image_prompt', ''),
+                                'dimensions': comp.get('image_dimensions', '1920x600'),
+                                'aspect_ratio': comp.get('image_aspect_ratio', '16:5')
+                            }
+                
+                plan_data['image_plan'] = image_plan
+                
+                print(f"[LOG] Successfully planned {len(all_components)} total components ({len(dynamic_components)} dynamic)")
+                print(f"[LOG] Components: {[c['name'] for c in all_components]}")
+                print(f"[LOG] Components with images: {[c['name'] for c in all_components if c.get('needs_image')]}")
                 
                 return plan_data
                 
@@ -254,52 +304,98 @@ def get_fallback_plan(form_data: Dict) -> Dict:
     """Fallback plan if LLM planning fails"""
     business_category = form_data.get('businessCategory', 'Business')
     business_sub_category = form_data.get('businessSubCategory', 'Services')
+    theme_color = form_data.get('themeColor', '#4f46e5')
+    
+    all_components = [
+        {
+            "name": "Navigation",
+            "purpose": "Navigation bar with logo and menu links",
+            "order": 1,
+            "needs_image": False,
+            "design_style": "Modern sticky navigation"
+        },
+        {
+            "name": "Hero",
+            "purpose": "Hero section with banner",
+            "order": 2,
+            "needs_image": True,
+            "image_prompt": f"Professional rectangular hero banner (1920x600) for {business_category} - {business_sub_category} industry. Modern, sleek, professional quality with theme color {theme_color}.",
+            "image_dimensions": "1920x600",
+            "image_aspect_ratio": "16:5",
+            "image_usage": "Full-width hero banner",
+            "design_style": "Modern hero with gradient overlay"
+        },
+        {
+            "name": "Services",
+            "purpose": "Showcase business services",
+            "order": 3,
+            "needs_image": True,
+            "image_prompt": f"Professional business image (1200x800) for {business_category} - {business_sub_category} services. Modern, business-appropriate, theme color {theme_color}.",
+            "image_dimensions": "1200x800",
+            "image_aspect_ratio": "3:2",
+            "image_usage": "Side image or background",
+            "design_style": "Card-based layout",
+            "layout_type": "Grid layout",
+            "visual_features": "Rounded corners, shadows"
+        },
+        {
+            "name": "About",
+            "purpose": "About the business",
+            "order": 4,
+            "needs_image": False,
+            "design_style": "Split-screen layout",
+            "layout_type": "Two-column",
+            "visual_features": "Clean typography"
+        },
+        {
+            "name": "Features",
+            "purpose": "Key features or benefits",
+            "order": 5,
+            "needs_image": True,
+            "image_prompt": f"Professional feature image (800x600) for {business_category} - {business_sub_category}. Modern, illustrative, theme color {theme_color}.",
+            "image_dimensions": "800x600",
+            "image_aspect_ratio": "4:3",
+            "image_usage": "Feature illustration",
+            "design_style": "Glassmorphism",
+            "layout_type": "Three-column grid",
+            "visual_features": "Glass effect, blur"
+        },
+        {
+            "name": "Testimonials",
+            "purpose": "Customer testimonials",
+            "order": 6,
+            "needs_image": False,
+            "design_style": "Carousel layout",
+            "layout_type": "Centered cards",
+            "visual_features": "Quotes, avatars"
+        },
+        {
+            "name": "Contact",
+            "purpose": "Contact form with mailto",
+            "order": 7,
+            "needs_image": False,
+            "design_style": "Modern form design"
+        },
+        {
+            "name": "Footer",
+            "purpose": "Footer with social links",
+            "order": 8,
+            "needs_image": False,
+            "design_style": "Dark footer"
+        }
+    ]
+    
+    dynamic_components = [c for c in all_components if c.get('order', 0) in [3, 4, 5, 6]]
     
     return {
-        "dynamic_components": [
-            {
-                "name": "Services",
-                "purpose": "Showcase business services",
-                "order": 3,
-                "needs_image": True,
-                "image_placement": "Background or side image"
-            },
-            {
-                "name": "About",
-                "purpose": "About the business",
-                "order": 4,
-                "needs_image": False,
-                "image_placement": ""
-            },
-            {
-                "name": "Features",
-                "purpose": "Key features or benefits",
-                "order": 5,
-                "needs_image": True,
-                "image_placement": "Feature illustration"
-            },
-            {
-                "name": "Testimonials",
-                "purpose": "Customer testimonials",
-                "order": 6,
-                "needs_image": False,
-                "image_placement": ""
-            }
-        ],
+        "all_components": all_components,
+        "dynamic_components": dynamic_components,
         "image_plan": {
             "hero_image": {
                 "purpose": "Hero section banner",
-                "prompt": f"Professional rectangular hero image for {business_category} - {business_sub_category} industry"
-            },
-            "additional_image_1": {
-                "component": "Services",
-                "purpose": "Services section illustration",
-                "prompt": f"Professional business image representing {business_category} - {business_sub_category} services"
-            },
-            "additional_image_2": {
-                "component": "Features",
-                "purpose": "Features section illustration",
-                "prompt": f"Professional business image representing {business_category} - {business_sub_category} features"
+                "prompt": f"Professional rectangular hero image for {business_category} - {business_sub_category} industry",
+                "dimensions": "1920x600",
+                "aspect_ratio": "16:5"
             }
         },
         "component_order": [1, 2, 3, 4, 5, 6, 7, 8],

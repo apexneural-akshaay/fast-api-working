@@ -221,136 +221,19 @@ def create_website():
         
         print(f"[LOG] Planning complete: {len(plan_data.get('dynamic_components', []))} dynamic components")
         
-        # Step 3: Generate 3 images (hero + 2 additional based on planning)
-        gemini_key = get_gemini_key()
-        if not gemini_key:
-            return jsonify({"error": "GEMINI_API_KEY not configured"}), 500
+        # Step 3: Images will be generated ON-DEMAND during component generation
+        print("[LOG] Step 3: Images will be generated on-demand as components need them...")
+        image_urls = []  # Will be populated by component generator
         
-        print("[LOG] Step 3: Generating 3 images (hero + 2 additional)...")
-        
-        image_urls = []
-        
-        from PIL import Image
-        from io import BytesIO
-        
-        business_category = form_data.get('businessCategory', '')
-        business_sub_category = form_data.get('businessSubCategory', '')
-        theme_color = form_data.get('themeColor', '#4f46e5')
-        
-        # Get image prompts from plan
-        image_plan = plan_data.get('image_plan', {})
-        hero_prompt = image_plan.get('hero_image', {}).get('prompt', 
-            f"""Generate 1 professional, high-quality RECTANGULAR hero banner image that visually represents the business category "{business_category}" and subcategory "{business_sub_category}".
-
-CRITICAL REQUIREMENTS:
-- FIXED SIZE: 1920x600 pixels (16:5 aspect ratio) - RECTANGULAR hero banner
-- Focus on the BUSINESS CATEGORY and SUBCATEGORY, NOT specific services or company details
-- Visual representation should be about the industry/field itself
-- Ultra-professional, premium business quality
-- Modern, sleek, and visually stunning
-- Clean composition with space for text overlay
-- Theme color: {theme_color}
-- Industry-specific imagery for {business_category} - {business_sub_category} category""")
-        
-        additional_image_1_prompt = image_plan.get('additional_image_1', {}).get('prompt', 
-            f"Professional business image representing {business_category} - {business_sub_category} category")
-        additional_image_2_prompt = image_plan.get('additional_image_2', {}).get('prompt',
-            f"Professional business image representing {business_category} - {business_sub_category} category")
-        
-        # Generate all 3 images
-        image_prompts = [
-            ("hero", hero_prompt),
-            ("additional_1", additional_image_1_prompt),
-            ("additional_2", additional_image_2_prompt)
-        ]
-        
-        all_keys = _key_manager.get_all_keys()
-        max_retries = len(all_keys) if all_keys else 1
-        
-        for img_type, img_prompt in image_prompts:
-            img_generated = False
-            
-            print(f"[LOG] Generating {img_type} image...")
-            
-            for attempt in range(max_retries):
-                try:
-                    gemini_key = get_gemini_key()
-                    if not gemini_key:
-                        break
-                    
-                    print(f"[LOG] Attempt {attempt + 1}/{max_retries} for {img_type}...")
-                    gemini_client = genai.Client(api_key=gemini_key)
-                    
-                    img_response = gemini_client.models.generate_content(
-                        model="gemini-2.0-flash-exp-image-generation",
-                        contents=img_prompt,
-                        config=types.GenerateContentConfig(
-                            response_modalities=['Text', 'Image']
-                        )
-                    )
-                    
-                    parts = img_response.candidates[0].content.parts if img_response.candidates else []
-                    for part in parts:
-                        inline = getattr(part, 'inline_data', None)
-                        if inline and getattr(inline, 'data', None):
-                            try:
-                                img_bytes = inline.data
-                                image = Image.open(BytesIO(img_bytes))
-                                # Use proper filename based on image type
-                                if img_type == "hero":
-                                    filename = f"hero_{timestamp}_0.png"
-                                elif img_type == "additional_1":
-                                    filename = f"additional_{timestamp}_1.png"
-                                elif img_type == "additional_2":
-                                    filename = f"additional_{timestamp}_2.png"
-                                else:
-                                    filename = f"{img_type}_{timestamp}_{len(image_urls)}.png"
-                                image_path = f"static/generated/{filename}"
-                                image.save(image_path)
-                                image_urls.append(f"/static/generated/{filename}")
-                                print(f"[LOG] {img_type} image generated successfully: {filename}")
-                                img_generated = True
-                                break
-                            except Exception as save_err:
-                                print(f"[WARN] Failed saving {img_type} image: {save_err}")
-                    
-                    if img_generated:
-                        break
-                        
-                except Exception as e:
-                    error_str = str(e)
-                    is_rate_limit = is_rate_limit_error(e)
-                    
-                    print(f"[WARN] {img_type} attempt {attempt + 1} failed: {error_str[:200]}")
-                    
-                    if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
-                        rotate_gemini_key()
-                        continue
-                    elif has_multiple_keys() and attempt < max_retries - 1:
-                        rotate_gemini_key()
-                        continue
-                    else:
-                        break
-            
-            if not img_generated:
-                print(f"[WARN] Failed to generate {img_type} image, continuing with available images...")
-        
-        print(f"[LOG] Generated {len(image_urls)} image(s) successfully")
-        
-        # Ensure we have at least 1 image (hero)
-        if len(image_urls) < 1:
-            return jsonify({
-                "error": f"No images generated. Please check your API keys or try again later.",
-                "success": False
-            }), 500
-        
-        # Step 4: Generate 8 components
+        # Step 4: Generate 8 components (with on-demand image generation)
         print("[LOG] Step 4: Generating 8 components...")
         
         from utils.component_generator import generate_all_components
         
         theme_color = form_data.get('themeColor', '#4f46e5')
         font_name = form_data.get('fontName', 'Inter')
+        business_category = form_data.get('businessCategory', '')
+        business_sub_category = form_data.get('businessSubCategory', '')
         
         # Get image plan from planning
         image_prompts_info = plan_data.get('image_plan', {})
@@ -374,7 +257,12 @@ CRITICAL REQUIREMENTS:
                 "success": False
             }), 500
         
-        print(f"[LOG] Successfully generated {len(all_components)} components")
+        # Extract generated images from components (new on-demand approach)
+        if '__generated_images__' in all_components:
+            image_urls = all_components.pop('__generated_images__')
+            print(f"[LOG] Extracted {len(image_urls)} on-demand generated images")
+        
+        print(f"[LOG] Successfully generated {len(all_components)} components with {len(image_urls)} images")
         
         # Step 5: Combine all components into final HTML
         print("[LOG] Step 5: Combining all components into final HTML...")

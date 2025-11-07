@@ -434,7 +434,19 @@ AVAILABLE IMAGES:
 {image_prompt_text}
 
 COMPONENT-SPECIFIC INSTRUCTIONS:
-{f'**NAVIGATION/HEADER**: CRITICAL - Navigation links MUST use hash-based anchors with company name format. Use format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact. Company slug is: {company_slug}. NEVER use /home, /about, or any relative paths. Include logo from {logo_url} with PROPER SIZING (logo should be clearly visible, height: 40-50px, company name text should be visible and readable, font-size: 18-24px for company name). Sticky navbar with backdrop blur, theme color background. All navigation links must be anchor links starting with #{company_slug}-. Logo and company name MUST both be visible and properly sized.' if component_name.lower() in ['navigation', 'header', 'nav'] else ''}
+{f'''**NAVIGATION/HEADER**: 🚨 CRITICAL NAVIGATION FORMAT 🚨
+- ALL navigation links MUST use hash-based anchors with company slug prefix
+- Company slug for this website: {company_slug}
+- REQUIRED link format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+- Example: For "ABC Company", slug is "abccompany", links are: #abccompany-home, #abccompany-about, #abccompany-services, #abccompany-contact
+- ❌ NEVER use relative paths: /home, /about, /services, /contact
+- ❌ NEVER use plain anchors: #home, #about, #services, #contact
+- ✅ ALWAYS use company slug prefix: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+- Logo: {logo_url} with PROPER SIZING (height: 40-50px, clearly visible)
+- Company name text: visible and readable (font-size: 18-24px)
+- Sticky navbar with backdrop blur, theme color background
+- Logo and company name MUST both be visible and properly sized
+- This format is MANDATORY for proper navigation functionality in preview and WordPress''' if component_name.lower() in ['navigation', 'header', 'nav'] else ''}
 {f'**HERO**: Use hero image {hero_image}, full-width banner with dark overlay (rgba(0,0,0,0.6)), white text, call-to-action button, category-relevant headline' if component_name.lower() == 'hero' else ''}
 {f'**CONTACT**: CRITICAL - Contact form MUST use mailto: functionality. Form structure should use onsubmit with window.location.href pointing to mailto:{email} with subject and body parameters. Include fields: Name (input), Email (input), Message (textarea). Display contact info: Address: {address}, Phone: {phone}, Email: {email}. Optional: Google Maps embed for location {address}.' if component_name.lower() == 'contact' else ''}
 {f'**FOOTER**: Dark background, social media links ({facebook}, {instagram}, {linkedin}, {twitter}), copyright notice, company info' if component_name.lower() == 'footer' else ''}
@@ -448,10 +460,30 @@ OUTPUT REQUIREMENTS:
 5. No markdown, no backticks, no JSON
 6. Start with opening tag, end with closing tag
 7. Use semantic HTML5 elements
-8. If Navigation: All links must use hash anchors with company slug format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact (company slug: {company_slug})
-9. If Hero component: Add id="{company_slug}-home" to main section/container
-10. If Contact component: Add id="{company_slug}-contact" to main section/container
-11. If other components: Add id attribute to main section/container matching navigation links (e.g., id="{company_slug}-about" for About component, id="{company_slug}-services" for Services component). Use company slug: {company_slug}
+
+🚨 CRITICAL NAVIGATION & ID REQUIREMENTS 🚨:
+8. If Navigation component: 
+   - Company slug: {company_slug}
+   - ALL links MUST use format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+   - Example: <a href="#{company_slug}-home">Home</a>, <a href="#{company_slug}-about">About</a>, etc.
+   - ❌ NEVER: /home, /about, #home, #about
+   - ✅ ALWAYS: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+   
+9. If Hero component: 
+   - Add id="{company_slug}-home" to main section/container
+   - Example: <section id="{company_slug}-home" class="...">
+   
+10. If Contact component: 
+    - Add id="{company_slug}-contact" to main section/container
+    - Example: <section id="{company_slug}-contact" class="...">
+    
+11. If other components (About, Services, Features, etc.): 
+    - Add matching ID to main section/container
+    - For About component: id="{company_slug}-about"
+    - For Services component: id="{company_slug}-services"
+    - For Features component: id="{company_slug}-features"
+    - Pattern: id="{company_slug}-[component-name-lowercase]"
+    - Company slug: {company_slug}
 
 CRITICAL: Return the actual HTML code for {component_name} component, nothing else."""
 
@@ -524,11 +556,12 @@ REQUIREMENTS:
    - Full-width overrides for WordPress
    - Ensure proper spacing between ALL components (no components should be touching)
 6. Add inline JavaScript in <script> tag before </body> for:
-   - Navigation link handling (CRITICAL - must work in preview AND WordPress):
-     * All anchor links (#companyname-*) should scroll smoothly to target sections
+   - Navigation link handling (🚨 CRITICAL - must work in preview AND WordPress 🚨):
+     * Company slug: {company_slug}
+     * All anchor links (#{company_slug}-*) should scroll smoothly to target sections
      * Handle clicks on ALL navigation links (both in preview and WordPress):
        document.addEventListener('DOMContentLoaded', function() {{
-         // Handle all anchor links
+         // Handle all anchor links with company slug format: #{company_slug}-home, #{company_slug}-about, etc.
          document.querySelectorAll('a[href^="#"]').forEach(function(link) {{
            link.addEventListener('click', function(e) {{
              const href = this.getAttribute('href');
@@ -561,8 +594,22 @@ REQUIREMENTS:
 9. Make responsive using Bootstrap grid system
 10. Include proper meta tags in <head> (viewport, charset, etc.)
 11. Ensure all components maintain their inline CSS from individual generation
-12. Navigation links: All navigation links must use format #companyname-section (e.g., #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact)
-13. Section IDs: Ensure all main sections have proper IDs matching navigation links (e.g., id="{company_slug}-home", id="{company_slug}-about", etc.)
+
+🚨 CRITICAL NAVIGATION & ID FORMAT 🚨:
+12. Navigation links format (MANDATORY):
+    - Company slug: {company_slug}
+    - ALL navigation links MUST use format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+    - Example for navigation bar: <a href="#{company_slug}-home">Home</a>, <a href="#{company_slug}-about">About</a>, <a href="#{company_slug}-services">Services</a>, <a href="#{company_slug}-contact">Contact</a>
+    - ❌ NEVER use: /home, /about, #home, #about
+    - ✅ ALWAYS use: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+    
+13. Section IDs (MANDATORY - must match navigation links):
+    - Hero section: id="{company_slug}-home"
+    - About section: id="{company_slug}-about"
+    - Services section: id="{company_slug}-services"
+    - Contact section: id="{company_slug}-contact"
+    - Other sections: id="{company_slug}-[section-name-lowercase]"
+    - Example: <section id="{company_slug}-home" class="...">...</section>
 
 CRITICAL VERIFICATION CHECKLIST (VERIFY ALL 8 COMPONENTS):
 - [ ] All {len(all_components)} components are included (check each component section above) - VERIFY EACH COMPONENT BY NAME: {', '.join(component_names_found)}

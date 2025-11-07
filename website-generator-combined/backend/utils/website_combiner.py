@@ -72,8 +72,9 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
             try:
                 print(f"[LOG] Combination attempt {attempt + 1}/{max_retries}...")
                 
+                # Use gemini-2.5-pro for final combining to avoid token limit issues
                 response = gemini_client.models.generate_content(
-                    model="gemini-2.0-flash-exp",
+                    model="gemini-2.5-pro",
                     contents=combination_prompt,
                     config=types.GenerateContentConfig(
                         temperature=0.2,
