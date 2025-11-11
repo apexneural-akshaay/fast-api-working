@@ -7,11 +7,20 @@ def get_planning_prompt(form_data, image_urls):
     business_name = form_data.get('siteName', 'Business')
     business_category = form_data.get('businessCategory', '')
     business_sub_category = form_data.get('businessSubCategory', '')
+    business_size = form_data.get('businessSize', 'Small') # Added
     about_business = form_data.get('aboutBusiness', '')
     services_text = form_data.get('services', '')
     services_list = [s.strip() for s in services_text.split('\n') if s.strip()] if services_text else []
     theme_color = form_data.get('themeColor', '#4f46e5')
     font_name = form_data.get('fontName', 'Inter')
+    address = form_data.get('businessAddress', '') # Added
+    email = form_data.get('email', '') # Added
+    phone = form_data.get('phone', '') # Added
+    facebook = form_data.get('facebook', '') # Added
+    instagram = form_data.get('instagram', '') # Added
+    linkedin = form_data.get('linkedin', '') # Added
+    twitter = form_data.get('twitter', '') # Added
+    extra_prompt = form_data.get('extraPrompt', '') # Added
     
     return f"""You are an expert web developer creating a professional, modern, and visually appealing website component plan.
 
@@ -22,10 +31,16 @@ BUSINESS INFORMATION:
 - Business Name: {business_name}
 - Industry Category: {business_category}
 - Sub Category: {business_sub_category}
+- Business Size: {business_size} # Added
 - About Business: {about_business}
 - Services: {chr(10).join(f"  • {s}" for s in services_list) if services_list else "Not specified"}
+- Address: {address} # Added
+- Email: {email} # Added
+- Phone: {phone} # Added
+- Social Media: Facebook={facebook}, Instagram={instagram}, LinkedIn={linkedin}, Twitter={twitter} # Added
 - Theme Color: {theme_color}
 - Font: {font_name}
+- Extra Prompt: {extra_prompt} # Added
 - Images Available: {len(image_urls)} images (1 hero + {len(image_urls)-1} topic images focused on {business_category} - {business_sub_category})
 
 YOUR TASK:
@@ -320,12 +335,13 @@ Make sure to:
 
 
 def get_component_prompt(component_name: str, component_purpose: str, form_data: Dict, 
-                        image_urls: List[str], logo_url: str, theme_color: str, 
-                        font_name: str, business_category: str, business_sub_category: str,
+                        image_urls: List[str], logo_url: str, favicon_url: str, 
+                        theme_color: str, font_name: str, business_category: str, business_sub_category: str,
                         component_design_info: Optional[Dict] = None,
                         image_prompts_info: Optional[Dict] = None) -> str:
     """Generate prompt for individual component generation using Bootstrap"""
     business_name = form_data.get('siteName', 'Business')
+    business_size = form_data.get('businessSize', 'Small') # Added
     about_business = form_data.get('aboutBusiness', '')
     services_text = form_data.get('services', '')
     services_list = [s.strip() for s in services_text.split('\n') if s.strip()] if services_text else []
@@ -336,6 +352,7 @@ def get_component_prompt(component_name: str, component_purpose: str, form_data:
     instagram = form_data.get('instagram', '')
     linkedin = form_data.get('linkedin', '')
     twitter = form_data.get('twitter', '')
+    extra_prompt = form_data.get('extraPrompt', '') # Added
     
     hero_image = image_urls[0] if len(image_urls) > 0 else ''
     additional_image_1 = image_urls[1] if len(image_urls) > 1 else ''
@@ -385,6 +402,14 @@ IMAGE PROMPT FOR THIS COMPONENT:
     # Theme color shades
     theme_color_hex = theme_color.replace('#', '')
     
+    # Build dynamic component specific instructions
+    dynamic_component_instructions = ""
+    if component_name.lower() not in ['navigation', 'header', 'nav', 'hero', 'contact', 'footer']:
+        dynamic_component_instructions = f"""
+**DYNAMIC COMPONENT**: Tailor specifically to {business_category} - {business_sub_category}. Use industry-appropriate content, layout, and terminology. {f"CRITICAL: This component MUST use the {design_style} design style - make it visually unique and different from other components. Implement {layout_type} layout with {visual_features}." if design_style else ""} {f"Use the provided image ({additional_image_1 if additional_image_1 else additional_image_2}) according to: {image_usage}. Image dimensions: {image_dimensions}. Ensure image is properly sized and integrated into the component design." if (additional_image_1 or additional_image_2) and image_usage else ""}
+
+ADDITIONAL CONTEXT / EXTRA PROMPT: {extra_prompt}"""
+
     return f"""Generate the "{component_name}" component for a professional website.
 
 COMPONENT DETAILS:
@@ -395,14 +420,16 @@ COMPONENT DETAILS:
 {f"- Layout Type: {layout_type}" if layout_type else ""}
 {f"- Visual Features: {visual_features}" if visual_features else ""}
 
-BUSINESS INFORMATION:
+BUSINESS INFORMATION (USE ALL OF THIS):
 - Business Name: {business_name}
+- Business Size: {business_size} # Added
 - About: {about_business}
 - Services: {chr(10).join(f"  • {s}" for s in services_list) if services_list else "Not specified"}
 - Address: {address}
 - Email: {email}
 - Phone: {phone}
 - Social: Facebook={facebook}, Instagram={instagram}, LinkedIn={linkedin}, Twitter={twitter}
+- Extra Prompt: {extra_prompt} # Added
 
 DESIGN REQUIREMENTS - TRENDING 2025 WEB DESIGN:
 🎨 YOU ARE AN EXPERT FRONTEND DESIGNER creating TRENDING, EYE-CATCHING components that look VISUALLY STUNNING and MODERN.
@@ -462,6 +489,10 @@ AVAILABLE IMAGES:
 - Additional Image 2: {additional_image_2 if additional_image_2 else 'N/A'}
 {image_prompt_text}
 
+LOGO & FAVICON:
+{f"Logo: {logo_url}" if logo_url else "No logo"} (CRITICAL: USE THIS PATH for the logo in the navigation/header)
+{f"Favicon: {favicon_url}" if favicon_url else "No favicon"} (CRITICAL: USE THIS PATH for the favicon in the <head>)
+
 COMPONENT-SPECIFIC INSTRUCTIONS:
 {f'''**NAVIGATION/HEADER**: 🚨 CRITICAL NAVIGATION FORMAT 🚨
 - ALL navigation links MUST use hash-based anchors with company slug prefix
@@ -479,7 +510,7 @@ COMPONENT-SPECIFIC INSTRUCTIONS:
 {f'**HERO**: Use hero image {hero_image}, full-width banner with dark overlay (rgba(0,0,0,0.6)), white text, call-to-action button, category-relevant headline' if component_name.lower() == 'hero' else ''}
 {f'**CONTACT**: CRITICAL - Contact form MUST use mailto: functionality. Form onsubmit handler MUST use: window.location.href = `mailto:{email}?subject=${{encodeURIComponent(subject)}}&body=${{encodeURIComponent(body)}}`; Include fields: Name (input), Email (input), Message (textarea). On form submit, construct mailto link with form data and redirect. Display contact info: Address: {address}, Phone: {phone}, Email: {email}. The email address for mailto MUST be: {email}. Optional: Google Maps embed for location {address}.' if component_name.lower() == 'contact' else ''}
 {f'**FOOTER**: Create a COMPACT footer (max height 280px) with dark background and MINIMAL content. Layout should be a single row (or two narrow columns on mobile) containing only: small logo/company name, concise copyright line, and up to four social icons ({facebook}, {instagram}, {linkedin}, {twitter}). Use reduced padding (py-8 desktop, py-6 mobile) and smaller typography (text-sm / text-xs). No large paragraphs, no extra sections, no large margins. Make it visually balanced but lightweight.' if component_name.lower() == 'footer' else ''}
-{f'**DYNAMIC COMPONENT**: Tailor specifically to {business_category} - {business_sub_category}. Use industry-appropriate content, layout, and terminology. {f"CRITICAL: This component MUST use the {design_style} design style - make it visually unique and different from other components. Implement {layout_type} layout with {visual_features}." if design_style else ""} {f"Use the provided image ({additional_image_1 if additional_image_1 else additional_image_2}) according to: {image_usage}. Image dimensions: {image_dimensions}. Ensure image is properly sized and integrated into the component design." if (additional_image_1 or additional_image_2) and image_usage else ""}' if component_name.lower() not in ['navigation', 'header', 'nav', 'hero', 'contact', 'footer'] else ''}
+{dynamic_component_instructions}
 
 OUTPUT REQUIREMENTS:
 1. Return ONLY the HTML code for this component
@@ -496,7 +527,7 @@ OUTPUT REQUIREMENTS:
    - ALL links MUST use format: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
    - Example: <a href="#{company_slug}-home">Home</a>, <a href="#{company_slug}-about">About</a>, etc.
    - ❌ NEVER: /home, /about, #home, #about
-   - ✅ ALWAYS: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
+   - ✅ ALWAYS use company slug prefix: #{company_slug}-home, #{company_slug}-about, #{company_slug}-services, #{company_slug}-contact
    
 9. If Hero component: 
    - Add id="{company_slug}-home" to main section/container
@@ -517,40 +548,58 @@ OUTPUT REQUIREMENTS:
 CRITICAL: Return the actual HTML code for {component_name} component, nothing else."""
 
 
-def get_combination_prompt(all_components: Dict[str, str], form_data: Dict, 
+def get_combination_prompt(all_components: Dict[str, str], form_data: Dict,
                            image_urls: List[str], logo_url: str, favicon_url: str,
                            theme_color: str, font_name: str) -> str:
     """Generate prompt for combining all components into final HTML"""
     business_name = form_data.get('siteName', 'Business')
     business_category = form_data.get('businessCategory', '')
     business_sub_category = form_data.get('businessSubCategory', '')
-    
-    # Build components list with verification
-    components_list = []
-    component_names_found = []
-    for name, code in all_components.items():
-        components_list.append(f"=== {name} Component ===\n{code}\n")
-        component_names_found.append(name)
-    
-    components_html = "\n".join(components_list)
+    business_size = form_data.get('businessSize', 'Small') # Added
+    about_business = form_data.get('aboutBusiness', '') # Added
+    services_text = form_data.get('services', '') # Added
+    services_list = [s.strip() for s in services_text.split('\n') if s.strip()] if services_text else [] # Added
+    address = form_data.get('businessAddress', '') # Added
+    email = form_data.get('email', '') # Added
+    phone = form_data.get('phone', '') # Added
+    facebook = form_data.get('facebook', '') # Added
+    instagram = form_data.get('instagram', '') # Added
+    linkedin = form_data.get('linkedin', '') # Added
+    twitter = form_data.get('twitter', '') # Added
+    extra_prompt = form_data.get('extraPrompt', '') # Added
     
     # Create company name slug for navigation IDs
     company_slug = business_name.lower().replace(' ', '').replace('-', '').replace('_', '').replace('.', '').replace(',', '')[:20]
     
-    return f"""Combine the following components into ONE complete HTML document.
+    # Generate a concise summary of components for the main prompt
+    component_summaries = []
+    for name, code in all_components.items():
+        summary = f"- {name} Component (Length: {len(code)} characters)"
+        component_summaries.append(summary)
+    
+    component_names_found = list(all_components.keys())
+
+    return f"""Combine the following HTML components into ONE complete HTML document.
 
 BUSINESS: {business_name} ({business_category} - {business_sub_category})
+- Business Size: {business_size}
+- About Business: {about_business}
+- Services: {chr(10).join(f"  • {s}" for s in services_list) if services_list else "Not specified"}
+- Address: {address}
+- Email: {email}
+- Phone: {phone}
+- Social Media: Facebook={facebook}, Instagram={instagram}, LinkedIn={linkedin}, Twitter={twitter}
+- Extra Instructions: {extra_prompt}
 Company Slug (for navigation IDs): {company_slug}
 Theme Color: {theme_color}
 Font: {font_name}
-{f"Logo: {logo_url}" if logo_url else ""}
-{f"Favicon: {favicon_url}" if favicon_url else ""}
+{f"Logo: {logo_url}" if logo_url else ""} (CRITICAL: Embed this logo in the navigation bar with appropriate sizing and alt text)
+{f"Favicon: {favicon_url}" if favicon_url else ""} (CRITICAL: Embed this favicon in the <head> section)
+Images: {', '.join(image_urls) if image_urls else 'None'}
 
-COMPONENTS TO COMBINE (VERIFY ALL {len(all_components)} COMPONENTS ARE INCLUDED):
-{components_html}
+COMPONENTS TO COMBINE (Refer to individual component HTML provided in separate messages):
+{chr(10).join(component_summaries)}
 
-COMPONENT VERIFICATION:
-Expected components: {component_names_found}
 CRITICAL: ALL {len(all_components)} components listed above MUST be included in the final HTML. Check each component section and copy its complete HTML code.
 
 REQUIREMENTS:
@@ -559,7 +608,7 @@ REQUIREMENTS:
    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 3. Include Google Fonts for {font_name} in <head>
-4. Include ALL {len(all_components)} component HTML code in the EXACT ORDER listed above:
+4. Include ALL {len(all_components)} component HTML code in the EXACT ORDER they were provided as separate messages:
    - First: Navigation component (MUST BE INCLUDED)
    - Second: Hero component (MUST BE INCLUDED, add id="{company_slug}-home" to main section)
    - Third through Sixth: Dynamic components (MUST BE INCLUDED, in the order they appear above, add appropriate IDs like id="{company_slug}-about", id="{company_slug}-services", etc.)
@@ -573,7 +622,7 @@ REQUIREMENTS:
    7. Contact (REQUIRED - must be included)
    8. Footer (REQUIRED - must be included)
    
-   If Contact or Footer components are missing from the components list above, you MUST still create them or find them. Contact and Footer are MANDATORY components.
+   If Contact or Footer components are missing from the components list above, you MUST still create them or find them.
 5. Add inline CSS in <style> tag for:
    - Theme color {theme_color} as primary color
    - Light shades: 20% lighter, 40% lighter of {theme_color}

@@ -90,6 +90,7 @@ function Builder() {
   const [error, setError] = useState('')
   const [chatHistory, setChatHistory] = useState([])
   const [websiteIdea, setWebsiteIdea] = useState('')
+  const [persistedFormData, setPersistedFormData] = useState({}); // New state to store full form data
   const fileInputRef = useRef(null)
   const [showAddMenu, setShowAddMenu] = useState(false)
   const [imagePrompt, setImagePrompt] = useState('')
@@ -112,6 +113,9 @@ function Builder() {
         type: 'system',
         message: `Website created for: "${location.state.websiteIdea}"`
       }])
+    }
+    if (location.state?.fullFormData) {
+      setPersistedFormData(location.state.fullFormData)
     }
   }, [])
 
@@ -138,8 +142,28 @@ function Builder() {
 
       if (isCreateWebsite) {
         // End-to-end: generate images then website code using backend helper
-        const response = await axios.post(`${BACKEND_URL}/create_website`, {
-          idea: promptToUse
+        const submitData = new FormData()
+        // Add all persisted form fields
+        Object.keys(persistedFormData).forEach(key => {
+          const value = persistedFormData[key]
+          if (value !== null && value !== '' && value !== undefined) {
+            // Special handling for File objects: re-append them
+            if (value instanceof File) {
+              submitData.append(key, value)
+            } else {
+              submitData.append(key, String(value))
+            }
+          }
+        })
+        // Add the new idea (promptToUse) which might be an updated prompt
+        submitData.append('idea', promptToUse)
+
+        const response = await axios.post(`${BACKEND_URL}/create_website`, submitData, {
+          headers: {
+            // Let axios/browser handle Content-Type for FormData
+          },
+          maxContentLength: Infinity,
+          maxBodyLength: Infinity
         })
 
         if (response.data.success) {

@@ -1,17 +1,13 @@
-# Backend Dependencies for AI Website Builder
-flask==3.0.0
-flask-cors==4.0.0
-python-dotenv==1.0.0
-requests>=2.31.0
-
+# Backend Dependencies for AI Website Builder (FastAPI version)
+fastapi
+uvicorn[standard]
+python-dotenv
+requests
 # AI/ML APIs
-google-genai>=0.3.0
-anthropic>=0.7.0
-
+google-genai
+anthropic
 # Image Processing
-Pillow>=10.0.0
-
+Pillow
 # Development
-pytest>=7.4.0
-pytest-flask>=1.2.0
+pytest
 

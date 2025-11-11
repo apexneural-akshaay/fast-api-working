@@ -2,9 +2,16 @@
 
 import json
 from typing import Dict, List, Optional
-from google import genai
-from google.genai import types
-from utils.api_keys import get_gemini_key, rotate_gemini_key, is_rate_limit_error, has_multiple_keys, _key_manager
+# from google import genai # Comment out direct Gemini import
+# from google.genai import types # Comment out types for Gemini config
+import os
+import requests # Import requests for OpenRouter
+import time # Import time for rate limit delay
+from utils.api_keys import (
+    # get_gemini_key, rotate_gemini_key, is_rate_limit_error_gemini, has_multiple_keys_gemini, # Comment out direct Gemini key functions
+    get_openrouter_key, rotate_openrouter_key, is_rate_limit_error_openrouter, has_multiple_keys_openrouter, 
+    _key_manager
+) # Use OpenRouter key functions
 
 
 def get_planning_prompt(form_data: Dict) -> str:
@@ -214,44 +221,57 @@ def plan_website_components(form_data: Dict) -> Dict:
         - component_order: Order of all 8 components
     """
     try:
-        gemini_key = get_gemini_key()
-        if not gemini_key:
-            raise Exception("GEMINI_API_KEY not configured")
+        openrouter_key = get_openrouter_key()
+        if not openrouter_key:
+            raise Exception("OPENROUTER_API_KEY not configured")
         
         print("[LOG] Planning website components...")
-        
-        # Create Gemini client
-        gemini_client = genai.Client(api_key=gemini_key)
         
         # Get planning prompt
         planning_prompt = get_planning_prompt(form_data)
         
         # Generate plan with retry on rate limit
-        all_keys = _key_manager.get_all_keys()
+        if _key_manager.openrouter_manager is None:
+            # Ensure _key_manager is initialized
+            _ = get_openrouter_key() 
+
+        all_keys = _key_manager.openrouter_manager.get_all_keys()
         max_retries = len(all_keys) if all_keys else 1
         
         for attempt in range(max_retries):
             try:
                 print(f"[LOG] Planning attempt {attempt + 1}/{max_retries}...")
                 
-                response = gemini_client.models.generate_content(
-                    model="gemini-2.0-flash-exp",
-                    contents=planning_prompt,
-                    config=types.GenerateContentConfig(
-                        temperature=0.7,
-                        max_output_tokens=4000
-                    )
+                messages = [
+                    {"role": "user", "content": [{"type": "text", "text": planning_prompt}]}
+                ]
+
+                headers = {
+                    "Authorization": f"Bearer {openrouter_key}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "http://localhost", # Optional, for OpenRouter analytics
+                    "X-Title": "Website Builder AI", # Optional, for OpenRouter analytics
+                }
+
+                payload = {
+                    "model": "google/gemini-2.0-flash-001",
+                    "messages": messages,
+                    "max_tokens": 4000 # Max output tokens for planning
+                }
+
+                response = requests.post(
+                    url="https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    data=json.dumps(payload)
                 )
+                response.raise_for_status() # Raise an HTTPError for bad responses (4xx or 5xx)
                 
-                if not response.candidates or not response.candidates[0].content:
-                    raise Exception("No response from Gemini")
+                response_json = response.json()
+
+                if not response_json.get('choices') or not response_json['choices'][0].get('message') or not response_json['choices'][0]['message'].get('content'):
+                    raise Exception("No response from OpenRouter/Gemini")
                 
-                # Extract text from response
-                parts = response.candidates[0].content.parts
-                if not parts:
-                    raise Exception("Empty response from Gemini")
-                
-                plan_text = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
+                plan_text = response_json['choices'][0]['message']['content'].strip()
                 
                 # Clean up markdown code blocks if present
                 if '```json' in plan_text:
@@ -296,23 +316,35 @@ def plan_website_components(form_data: Dict) -> Dict:
                 
                 return plan_data
                 
+            except requests.exceptions.HTTPError as e:
+                print(f"[WARN] HTTP Error from OpenRouter: {e.response.status_code} - {e.response.text[:200]}")
+                if _key_manager.openrouter_manager.is_rate_limit_error(e):
+                    print("[LOG] Rate limit detected from OpenRouter, rotating to next key...")
+                    if has_multiple_keys_openrouter() and rotate_openrouter_key():
+                        time.sleep(5) # Delay before retrying
+                        continue # Try again with the new key
+                    else:
+                        print("[WARN] No more OpenRouter keys to rotate, exhausting retries.")
+                if attempt == max_retries - 1:
+                    raise Exception(f"Failed to plan website components after {max_retries} attempts: {str(e)}")
+                else:
+                    # For non-rate-limit errors, or if rotation failed, fail immediately
+                    raise Exception(f"Failed to plan website components: {str(e)}")
             except Exception as e:
                 error_str = str(e)
-                is_rate_limit = is_rate_limit_error(e)
+                is_rate_limit = is_rate_limit_error_openrouter(e) # Use OpenRouter rate limit checker
                 
                 print(f"[WARN] Planning attempt {attempt + 1} failed: {error_str[:200]}")
                 
-                if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
+                if is_rate_limit and has_multiple_keys_openrouter() and attempt < max_retries - 1:
                     print(f"[LOG] Rate limit detected, rotating to next key...")
-                    rotate_gemini_key()
-                    gemini_key = get_gemini_key()
-                    gemini_client = genai.Client(api_key=gemini_key)
+                    rotate_openrouter_key()
+                    time.sleep(5) # Delay before retrying
                     continue
                 elif attempt < max_retries - 1:
-                    if has_multiple_keys():
-                        rotate_gemini_key()
-                        gemini_key = get_gemini_key()
-                        gemini_client = genai.Client(api_key=gemini_key)
+                    if has_multiple_keys_openrouter():
+                        rotate_openrouter_key()
+                        time.sleep(5) # Delay before retrying
                     continue
                 else:
                     raise

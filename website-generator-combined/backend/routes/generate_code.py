@@ -1,211 +1,180 @@
 """Route for AI-powered HTML code generation"""
 
-from flask import Blueprint, request, jsonify
+from fastapi import APIRouter, Request, UploadFile, File, Form, HTTPException, Depends
+from fastapi.responses import JSONResponse
 import os
 import json
-from google import genai
-from google.genai import types
+from openai import OpenAI # Import OpenAI for image generation
 from datetime import datetime
 from utils.prompts import get_code_edit_prompt
 from utils.constants import DEFAULT_COMPONENT
-from utils.api_keys import get_gemini_key, rotate_gemini_key, is_rate_limit_error, has_multiple_keys, _key_manager
+import time # Import time for delays
+import requests # Import requests for OpenRouter
+from utils.api_keys import (
+    get_openai_key, rotate_openai_key, is_rate_limit_error_openai, has_multiple_keys_openai,
+    # get_gemini_key, rotate_gemini_key, is_rate_limit_error_gemini, has_multiple_keys_gemini, # Comment out direct Gemini key functions
+    get_openrouter_key, rotate_openrouter_key, is_rate_limit_error_openrouter, has_multiple_keys_openrouter,
+    _key_manager
+) # Use OpenAI and OpenRouter key functions
 from utils.bootstrap_docs import get_or_upload_bootstrap_docs
 from utils.wordpress_publisher import WordPressPublisher
+from typing import Optional, List, Dict, Tuple
+import re
+import shutil
 
-generate_code_bp = Blueprint('generate_code', __name__)
 
-@generate_code_bp.route('/edit_component', methods=['POST'])
-def edit_component():
+router = APIRouter()
+
+@router.post("/edit_component")
+async def edit_component(request: Request):
     """
     Edit the React component based on user instruction
     Input: { "prompt": "user instruction", "currentCode": "current JSX code" }
     Output: { "code": "updated JSX code" }
     """
     try:
-        data = request.json
+        data = await request.json()
         user_prompt = data.get('prompt', '')
         current_code = data.get('currentCode', DEFAULT_COMPONENT)
         available_images = data.get('availableImages', [])
-        
         print(f"[LOG] Received user edit prompt: {user_prompt}")
         print(f"[LOG] Available images: {len(available_images)}")
-        
         if not user_prompt:
-            return jsonify({"error": "Prompt is required"}), 400
+            raise HTTPException(status_code=400, detail="Prompt is required")
         
-        # Use Gemini LLM for code editing
-        gemini_key = get_gemini_key()
-        if not gemini_key:
-            return jsonify({"error": "GEMINI_API_KEY not configured"}), 500
+        # Use _key_manager for OpenRouter (Gemini via OpenRouter)
+        if _key_manager.openrouter_manager is None:
+             _ = get_openrouter_key()
+        openrouter_key = get_openrouter_key() # Use get_openrouter_key
+        if not openrouter_key:
+            raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY not configured or no keys available.")
 
-        print("[LOG] Calling Gemini LLM for code editing...")
-        
-        # Create Gemini client
-        gemini_client = genai.Client(api_key=gemini_key)
-        
-        # Get user prompt
-        user_prompt_text = get_code_edit_prompt(user_prompt, current_code, available_images)
-        
-        # System message for code editing
-        system_message = "You are an expert web developer. Edit the provided code based on user instructions. Return only the updated code, no explanations."
-        
-        full_prompt = f"{system_message}\n\n{user_prompt_text}"
-        
-        # Generate code with Gemini
-        response = gemini_client.models.generate_content(
-            model="gemini-2.0-flash-exp",
-            contents=full_prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.2,
-                max_output_tokens=4096
+        try:
+            print(f"[LOG] Generating component for prompt: {user_prompt[:50]}... with OpenRouter (Gemini)")
+            
+            # Prepare prompt for OpenRouter
+            user_prompt_text = get_code_edit_prompt(user_prompt, current_code, available_images)
+            system_message = "You are an expert web developer. Edit the provided code based on user instructions. Return only the updated code, no explanations."
+            
+            messages = [
+                {"role": "system", "content": [{"type": "text", "text": system_message}]},
+                {"role": "user", "content": [{"type": "text", "text": user_prompt_text}]}
+            ]
+
+            headers = {
+                "Authorization": f"Bearer {openrouter_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost", # Optional, for OpenRouter analytics
+                "X-Title": "Website Builder AI", # Optional, for OpenRouter analytics
+            }
+
+            payload = {
+                "model": "google/gemini-2.0-flash-001",
+                "messages": messages,
+                "max_tokens": 4096 # OpenRouter generally supports max_tokens, if not, remove.
+            }
+
+            response = requests.post(
+                url="https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                data=json.dumps(payload)
             )
-        )
-        
-        if not response.candidates or not response.candidates[0].content:
-            return jsonify({"error": "Failed to generate code: No response from Gemini"}), 500
-        
-        # Extract text from response
-        parts = response.candidates[0].content.parts
-        if not parts:
-            return jsonify({"error": "Failed to generate code: Empty response from Gemini"}), 500
-        
-        generated_code = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
-        
-        # Clean up markdown code blocks if present
-        if generated_code.startswith('```'):
-            # Remove markdown code fences
-            lines = generated_code.split('\n')
-            # Remove first line (```jsx or similar)
-            lines = lines[1:]
-            # Remove last line (```)
-            if lines and lines[-1].strip() == '```':
-                lines = lines[:-1]
-            generated_code = '\n'.join(lines)
-        
-        print("[LOG] AI returned HTML website successfully")
-        
-        return jsonify({
-            "code": generated_code.strip(),
-            "success": True
-        })
-        
+            response.raise_for_status() # Raise an HTTPError for bad responses (4xx or 5xx)
+            
+            response_json = response.json()
+
+            if not response_json.get('choices') or not response_json['choices'][0].get('message') or not response_json['choices'][0]['message'].get('content'):
+                raise HTTPException(status_code=500, detail="Failed to generate code: No response from OpenRouter/Gemini")
+            
+            generated_code = response_json['choices'][0]['message']['content'].strip()
+            
+            # Clean up markdown code blocks if present
+            if generated_code.startswith('```'):
+                lines = generated_code.split('\n')
+                lines = lines[1:]
+                if lines and lines[-1].strip() == '```':
+                    lines = lines[:-1]
+                generated_code = '\n'.join(lines)
+            print("[LOG] AI returned HTML website successfully")
+            return JSONResponse({
+                "code": generated_code.strip(),
+                "success": True
+            })
+        except requests.exceptions.HTTPError as e:
+            print(f"[WARN] HTTP Error from OpenRouter: {e.response.status_code} - {e.response.text[:200]}")
+            if _key_manager.openrouter_manager.is_rate_limit_error(e) and has_multiple_keys_openrouter():
+                # If rate limit and multiple keys, rotate and retry
+                print("[LOG] Rate limit detected from OpenRouter, rotating to next key and retrying...")
+                rotate_openrouter_key()
+                time.sleep(5) # Delay before retrying
+                # After rotation, re-fetch key and retry the whole process if possible
+                # For now, just re-raise as the retry logic is handled upstream
+                raise HTTPException(status_code=500, detail=f"Rate limit exceeded. Attempted to rotate key. Please retry.")
+            else:
+                raise HTTPException(status_code=500, detail=f"Failed to generate component: {str(e)}")
+        except Exception as e:
+            print(f"[ERROR] Error in edit_component generation: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to generate component: {str(e)}")
+
+    except HTTPException as e:
+        raise e
     except Exception as e:
         print(f"[ERROR] Error in edit_component: {str(e)}")
-        return jsonify({
-            "error": str(e),
-            "success": False
-        }), 500
+        raise HTTPException(status_code=500, detail=str(e))
 
-@generate_code_bp.route('/create_website', methods=['POST', 'OPTIONS'])
-def create_website():
-    """
-    Create a complete professional website from form data
-    Generates 1 hero image, saves uploaded logo/favicon, 
-    then asks Claude to generate a complete trending HTML website directly in one go
-    Input: FormData with all business information
-    Output: { "code": "complete HTML code", "images": ["image urls"], "success": true }
-    """
-    # Handle preflight OPTIONS request
-    if request.method == 'OPTIONS':
-        response = jsonify({})
-        response.headers.add('Access-Control-Allow-Origin', '*')
-        response.headers.add('Access-Control-Allow-Headers', 'Content-Type')
-        response.headers.add('Access-Control-Allow-Methods', 'POST, OPTIONS')
-        return response
-    
+@router.post("/create_website")
+async def create_website(
+    siteName: str = Form(...),
+    businessSize: str = Form("Small"),
+    themeColor: str = Form("#4f46e5"),
+    fontName: str = Form("Inter"),
+    businessCategory: str = Form(...),
+    businessSubCategory: str = Form(...),
+    businessAddress: str = Form(""),
+    email: str = Form(""),
+    phone: str = Form(""),
+    facebook: str = Form(""),
+    instagram: str = Form(""),
+    linkedin: str = Form(""),
+    twitter: str = Form(""),
+    services: str = Form(""),
+    extraPrompt: str = Form(""),
+    aboutBusiness: str = Form(""),
+    logoImage: Optional[UploadFile] = File(None),
+    faviconImage: Optional[UploadFile] = File(None)
+):
     try:
-        from werkzeug.utils import secure_filename
+        # Prepare/validate form data
+        form_data = {"siteName": siteName, "businessSize": businessSize, "themeColor": themeColor, "fontName": fontName, "businessCategory": businessCategory, "businessSubCategory": businessSubCategory, "businessAddress": businessAddress, "email": email, "phone": phone, "facebook": facebook, "instagram": instagram, "linkedin": linkedin, "twitter": twitter, "services": services, "extraPrompt": extraPrompt, "aboutBusiness": aboutBusiness}
+        if not siteName:
+            raise HTTPException(status_code=400, detail="Site name is required")
+        if not businessCategory:
+            raise HTTPException(status_code=400, detail="Business Category is required")
+        if not businessSubCategory:
+            raise HTTPException(status_code=400, detail="Business Sub Category is required")
         
-        # Debug: Log all request info
-        print(f"[LOG] Content-Type: {request.content_type}")
-        print(f"[LOG] Content-Length: {request.content_length}")
-        print(f"[LOG] Request method: {request.method}")
-        print(f"[LOG] Request headers: {dict(request.headers)}")
-        print(f"[LOG] Has form data: {bool(request.form)}")
-        print(f"[LOG] Has files: {bool(request.files)}")
-        
-        # Try to access form data - Flask should parse it automatically
-        # If form is empty, check if it's a parsing issue
-        form_dict = dict(request.form) if request.form else {}
-        files_dict = dict(request.files) if request.files else {}
-        
-        print(f"[LOG] Form keys: {list(form_dict.keys())}")
-        print(f"[LOG] File keys: {list(files_dict.keys())}")
-        print(f"[LOG] Form values: {form_dict}")
-        
-        # If no form data and no files, check content type
-        if not form_dict and not files_dict:
-            content_type = request.content_type or ''
-            print(f"[ERROR] No form data or files received")
-            print(f"[ERROR] Content-Type header: {content_type}")
-            
-            # If content type doesn't include multipart, return 415
-            if content_type and 'multipart/form-data' not in content_type:
-                return jsonify({
-                    "error": f"Invalid content type: {content_type}. Expected multipart/form-data",
-                    "received_content_type": content_type,
-                    "hint": "Make sure axios is sending FormData without manually setting Content-Type header"
-                }), 415
-            else:
-                # Content type is correct but no data
-                return jsonify({
-                    "error": "No form data received. Make sure all fields are filled.",
-                    "content_type": content_type
-                }), 400
-        
-        # Extract form data
-        form_data = {
-            'siteName': request.form.get('siteName', ''),
-            'businessSize': request.form.get('businessSize', 'Small'),
-            'themeColor': request.form.get('themeColor', '#4f46e5'),
-            'fontName': request.form.get('fontName', 'Inter'),
-            'businessCategory': request.form.get('businessCategory', ''),
-            'businessSubCategory': request.form.get('businessSubCategory', ''),
-            'businessAddress': request.form.get('businessAddress', ''),
-            'email': request.form.get('email', ''),
-            'phone': request.form.get('phone', ''),
-            'facebook': request.form.get('facebook', ''),
-            'instagram': request.form.get('instagram', ''),
-            'linkedin': request.form.get('linkedin', ''),
-            'twitter': request.form.get('twitter', ''),
-            'services': request.form.get('services', ''),
-            'extraPrompt': request.form.get('extraPrompt', ''),
-            'aboutBusiness': request.form.get('aboutBusiness', '')
-        }
-        
-        print(f"[LOG] Received form data: {form_data}")
-        
-        # Validate required fields
-        if not form_data['siteName']:
-            return jsonify({"error": "Site name is required"}), 400
-        if not form_data['businessCategory']:
-            return jsonify({"error": "Business Category is required"}), 400
-        if not form_data['businessSubCategory']:
-            return jsonify({"error": "Business Sub Category is required"}), 400
-        
-        # Step 1: Save uploaded logo and favicon
-        logo_url = None
-        favicon_url = None
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        # Save logo
         os.makedirs('static/generated', exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        logo_url, favicon_url = None, None
+
+        if logoImage and logoImage.filename:
+            filename = f"logo_{timestamp}_{logoImage.filename}"
+            filename = filename.replace(" ", "_")
+            filepath = os.path.join("static/generated", filename)
+            with open(filepath, "wb") as buffer:
+                shutil.copyfileobj(logoImage.file, buffer)
+            logo_url = f"/static/generated/{filename}"
+            print(f"[LOG] Logo saved to: {filepath}, URL: {logo_url}") # Added logging
         
-        if 'logoImage' in request.files:
-            logo_file = request.files['logoImage']
-            if logo_file and logo_file.filename:
-                filename = secure_filename(f"logo_{timestamp}_{logo_file.filename}")
-                filepath = f"static/generated/{filename}"
-                logo_file.save(filepath)
-                logo_url = f"/static/generated/{filename}"
-                print(f"[LOG] Logo saved: {logo_url}")
-        
-        if 'faviconImage' in request.files:
-            favicon_file = request.files['faviconImage']
-            if favicon_file and favicon_file.filename:
-                filename = secure_filename(f"favicon_{timestamp}_{favicon_file.filename}")
-                filepath = f"static/generated/{filename}"
-                favicon_file.save(filepath)
-                favicon_url = f"/static/generated/{filename}"
-                print(f"[LOG] Favicon saved: {favicon_url}")
+        if faviconImage and faviconImage.filename:
+            filename = f"favicon_{timestamp}_{faviconImage.filename}"
+            filename = filename.replace(" ", "_")
+            filepath = os.path.join("static/generated", filename)
+            with open(filepath, "wb") as buffer:
+                shutil.copyfileobj(faviconImage.file, buffer)
+            favicon_url = f"/static/generated/{filename}"
+            print(f"[LOG] Favicon saved to: {filepath}, URL: {favicon_url}") # Added logging
         
         # Step 2: Plan website components
         from utils.component_planner import plan_website_components
@@ -214,10 +183,7 @@ def create_website():
         plan_data = plan_website_components(form_data)
         
         if not plan_data:
-            return jsonify({
-                "error": "Failed to plan website components",
-                "success": False
-            }), 500
+            raise HTTPException(status_code=500, detail="Failed to plan website components")
         
         print(f"[LOG] Planning complete: {len(plan_data.get('dynamic_components', []))} dynamic components")
         
@@ -237,8 +203,19 @@ def create_website():
         
         # Get image plan from planning
         image_prompts_info = plan_data.get('image_plan', {})
+
+        # Initialize OpenAI client for image generation
+        openai_key_for_images = get_openai_key()
+        if not openai_key_for_images:
+            raise HTTPException(status_code=500, detail="OPENAI_API_KEY not configured for image generation")
+        openai_client = OpenAI(api_key=openai_key_for_images)
         
-        all_components = generate_all_components(
+        # Initialize OpenRouter key for component generation (Gemini via OpenRouter)
+        openrouter_key_for_text = get_openrouter_key() # Fetch key from environment
+        if not openrouter_key_for_text:
+            raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY not configured for component generation")
+        
+        all_components = await generate_all_components(
             plan_data=plan_data,
             form_data=form_data,
             image_urls=image_urls,
@@ -248,14 +225,13 @@ def create_website():
             font_name=font_name,
             business_category=business_category,
             business_sub_category=business_sub_category,
+            openai_client=openai_client, # Pass OpenAI client for image generation
+            openrouter_key=openrouter_key_for_text, # Pass OpenRouter key for text generation
             image_prompts_info=image_prompts_info
         )
         
         if not all_components or len(all_components) < 4:
-            return jsonify({
-                "error": f"Failed to generate components. Only {len(all_components)} components generated.",
-                "success": False
-            }), 500
+            raise HTTPException(status_code=500, detail=f"Failed to generate components. Only {len(all_components)} components generated.")
         
         # Extract generated images from components (new on-demand approach)
         if '__generated_images__' in all_components:
@@ -281,10 +257,7 @@ def create_website():
             )
             
             if not generated_code:
-                return jsonify({
-                    "error": "Failed to combine components into final HTML",
-                    "success": False
-                }), 500
+                raise HTTPException(status_code=500, detail="Failed to combine components into final HTML")
             
             # Validate HTML structure
             if not generated_code or len(generated_code.strip()) < 100:
@@ -313,7 +286,7 @@ def create_website():
             print(f"[LOG] Generated images count: {len(image_urls)}")
             print(f"[LOG] Generated components count: {len(all_components)}")
             
-            return jsonify({
+            return JSONResponse({
                 "code": generated_code.strip(),
                 "images": image_urls,
                 "success": True
@@ -323,43 +296,31 @@ def create_website():
             print(f"[ERROR] Failed to combine components: {e}")
             import traceback
             traceback.print_exc()
-            return jsonify({
-                "error": f"Failed to generate website: {str(e)}",
-                "success": False
-            }), 500
+            raise HTTPException(status_code=500, detail=f"Failed to generate website: {str(e)}")
         
+    except HTTPException as e:
+        raise e
     except Exception as e:
         print(f"[ERROR] Error in create_website: {str(e)}")
-        return jsonify({
-            "error": str(e),
-            "success": False
-        }), 500
+        raise HTTPException(status_code=500, detail=str(e))
 
-@generate_code_bp.route('/publish-to-wordpress', methods=['POST', 'OPTIONS'])
-def publish_to_wordpress():
+@router.post("/publish-to-wordpress")
+async def publish_to_wordpress(request: Request):
     """
     Publish generated HTML website to WordPress
     Input: { "title": "Website Title", "htmlContent": "<full HTML>", "images": [{"url": "...", "filename": "..."}] }
     Output: { "success": true, "postUrl": "https://wordpress.apexneural.cloud/post-slug", "postId": 123 }
     """
-    # Handle preflight OPTIONS request
-    if request.method == 'OPTIONS':
-        response = jsonify({})
-        response.headers.add('Access-Control-Allow-Origin', '*')
-        response.headers.add('Access-Control-Allow-Headers', 'Content-Type')
-        response.headers.add('Access-Control-Allow-Methods', 'POST, OPTIONS')
-        return response
-    
     try:
-        data = request.json
+        data = await request.json()
         title = data.get('title', '')
         html_content = data.get('htmlContent', '')
         images = data.get('images', [])
         
         if not title:
-            return jsonify({"error": "Title is required"}), 400
+            raise HTTPException(status_code=400, detail="Title is required")
         if not html_content:
-            return jsonify({"error": "HTML content is required"}), 400
+            raise HTTPException(status_code=400, detail="HTML content is required")
         
         # Get WordPress credentials from environment
         # Using the credentials provided by user
@@ -375,9 +336,7 @@ def publish_to_wordpress():
         # Or: wp-admin -> Users -> Edit User -> Application Passwords
         
         if not wp_url or not wp_username or not wp_password:
-            return jsonify({
-                "error": "WordPress credentials not configured. Please add WP_URL, WP_USERNAME, and WP_PASSWORD to .env file."
-            }), 500
+            raise HTTPException(status_code=500, detail="WordPress credentials not configured. Please add WP_URL, WP_USERNAME, and WP_PASSWORD to .env file.")
         
         print(f"[LOG] Publishing to WordPress: {title}")
         print(f"[LOG] WordPress URL: {wp_url}")
@@ -412,15 +371,12 @@ def publish_to_wordpress():
                 error_response += f"2. Create Application Password at: {wp_url}/wp-admin/user-edit.php?user_id=1\n"
                 error_response += "3. Update WP_PASSWORD with the Application Password"
             
-            return jsonify({
-                "error": error_response,
-                "success": False
-            }), 401
+            raise HTTPException(status_code=401, detail=error_response)
         else:
             print(f"[LOG] WordPress authentication successful: {connection_test.get('message')}")
         
         # Build backend base URL for resolving relative image paths
-        backend_base_url = request.host_url.rstrip('/')
+        backend_base_url = str(request.base_url).rstrip('/')
         if backend_base_url.startswith('http://'):
             backend_base_url = backend_base_url.replace('http://', 'https://', 1) if 'localhost' not in backend_base_url else backend_base_url
         
@@ -430,7 +386,6 @@ def publish_to_wordpress():
         # ALWAYS extract images from HTML content as well (in addition to provided images)
         # This ensures we catch ALL images, not just ones the frontend found
         print("[LOG] Extracting ALL images from HTML content...")
-        import re
         
         # Extract from img tags
         img_pattern = r'<img[^>]+src=["\']([^"\']+)["\']'
@@ -515,27 +470,65 @@ def publish_to_wordpress():
             if filename:
                 print(f"[LOG]         Filename: {filename}")
             
-            # Normalize the image URL - handle all variations
-            normalized_url = image_url
+            # Normalize the image URL to a consistent relative path key for local file access
+            normalized_url_key = image_url
+
+            # First, strip any backend_base_url prefix if present
+            if backend_base_url and normalized_url_key.startswith(backend_base_url):
+                normalized_url_key = normalized_url_key.replace(backend_base_url, '')
             
-            # If it's a backend URL, extract the path part for mapping
-            original_path = None
-            if backend_base_url and backend_base_url in image_url:
-                original_path = image_url.replace(backend_base_url, '')
-                if not original_path.startswith('/'):
-                    original_path = '/' + original_path
-                print(f"[LOG]         Extracted path: {original_path}")
+            # Then, ensure it starts with a single leading slash for internal consistency
+            if not normalized_url_key.startswith('/'):
+                normalized_url_key = '/' + normalized_url_key
             
-            # Also get relative variations
-            relative_path = None
-            if image_url.startswith('/static/'):
-                relative_path = image_url
-            elif '../static/' in image_url:
-                relative_path = image_url.replace('../', '/')
+            # Remove any remaining domain/port if it somehow made it here (e.g., from external sources)
+            if '://' in normalized_url_key:
+                try:
+                    path_after_domain = normalized_url_key.split('://', 1)[1]
+                    path_parts = path_after_domain.split('/', 1)
+                    if len(path_parts) > 1:
+                        normalized_url_key = '/' + path_parts[1]
+                    else:
+                        normalized_url_key = '/' # Should not happen for images
+                except Exception as parse_error:
+                    print(f"[WARN] Error parsing URL for local path: {normalized_url_key} - {parse_error}")
+                    # Fallback to original, which will likely fail file access
             
+            # Clean up potential double slashes, e.g., //static/generated
+            normalized_url_key = normalized_url_key.replace('//static/', '/static/')
+
+            # Store original_path for mapping if it's different from normalized_url_key
+            original_path_for_mapping = None
+            if image_url != normalized_url_key:
+                original_path_for_mapping = image_url
+
             try:
-                # Upload image to WordPress
-                wp_media = publisher.upload_image_from_url(image_url, backend_base_url)
+                # Resolve local file path based on the normalized_url_key
+                # e.g., /static/generated/image.png -> static/generated/image.png
+                local_file_path_relative = normalized_url_key.lstrip('/') # Remove leading slash
+                local_file_path = os.path.join(os.getcwd(), local_file_path_relative) # Get absolute path
+
+                if not os.path.exists(local_file_path):
+                    print(f"[WARN] Local image file not found for {normalized_url_key} at {local_file_path}")
+                    continue # Skip to next image if local file not found
+
+                # Read image data directly
+                with open(local_file_path, "rb") as f:
+                    image_data = f.read()
+
+                # Determine MIME type
+                mime_type = "image/jpeg" # Default
+                if filename.lower().endswith('.png'):
+                    mime_type = 'image/png'
+                elif filename.lower().endswith(('.jpg', '.jpeg')):
+                    mime_type = 'image/jpeg'
+                elif filename.lower().endswith('.gif'):
+                    mime_type = 'image/gif'
+                elif filename.lower().endswith('.webp'):
+                    mime_type = 'image/webp'
+
+                # Upload image to WordPress using its raw data
+                wp_media = publisher.upload_image(image_data, filename, mime_type)
                 
                 if wp_media:
                     # WordPress media object can have different URL fields
@@ -551,40 +544,18 @@ def publish_to_wordpress():
                             wp_image_url = wp_media['guid']
                     
                     if wp_image_url:
-                        # Map the original URL
-                        image_url_mapping[image_url] = wp_image_url
-                        print(f"[LOG] ✓ Mapped: {image_url} -> {wp_image_url}")
+                        # Map the normalized relative URL to the WordPress URL
+                        image_url_mapping[normalized_url_key] = wp_image_url
+                        print(f"[LOG] ✓ Mapped: {normalized_url_key} -> {wp_image_url}")
                         
-                        # Map path variations
-                        if original_path and original_path != image_url:
-                            image_url_mapping[original_path] = wp_image_url
-                            print(f"[LOG] ✓ Mapped path: {original_path} -> {wp_image_url}")
-                        
-                        if relative_path and relative_path != image_url and relative_path not in image_url_mapping:
-                            image_url_mapping[relative_path] = wp_image_url
-                            print(f"[LOG] ✓ Mapped relative: {relative_path} -> {wp_image_url}")
-                        
-                        # Extract path from full URL for additional mappings
-                        if image_url.startswith('http'):
-                            try:
-                                # Get path after domain
-                                url_parts = image_url.split('://', 1)[1].split('/', 1)
-                                if len(url_parts) > 1:
-                                    url_path = '/' + url_parts[1]
-                                    if url_path != image_url and url_path not in image_url_mapping:
-                                        image_url_mapping[url_path] = wp_image_url
-                                        print(f"[LOG] ✓ Mapped URL path: {url_path} -> {wp_image_url}")
-                            except:
-                                pass
-                        
-                        media_id = wp_media.get('id', 'N/A')
-                        print(f"[LOG] ✓ Image uploaded successfully - Media ID: {media_id}")
-                    else:
-                        print(f"[WARN] ✗ Image uploaded but no URL found in response")
-                        print(f"[WARN]   Response keys: {list(wp_media.keys()) if isinstance(wp_media, dict) else 'Not a dict'}")
-                        print(f"[WARN]   Response: {str(wp_media)[:500]}")
+                        # Add original_path if it was different and not already mapped
+                        if original_path_for_mapping and original_path_for_mapping not in image_url_mapping:
+                            image_url_mapping[original_path_for_mapping] = wp_image_url
+                            print(f"[LOG] ✓ Mapped original (full) URL: {original_path_for_mapping} -> {wp_image_url}")
                 else:
                     print(f"[WARN] ✗ Failed to upload image: {image_url} - No response from WordPress")
+                    print(f"[WARN]   Response keys: {list(wp_media.keys()) if isinstance(wp_media, dict) else 'Not a dict'}")
+                    print(f"[WARN]   Response: {str(wp_media)[:500]}")
             except Exception as e:
                 print(f"[WARN] ✗ Error uploading image {image_url}: {e}")
                 import traceback
@@ -606,18 +577,17 @@ def publish_to_wordpress():
         
         print(f"[LOG] Successfully published to WordPress: {result.get('postUrl')}")
         
-        return jsonify({
+        return JSONResponse({
             "success": True,
             "postUrl": result.get('postUrl'),
             "postId": result.get('postId'),
             "message": "Website published successfully to WordPress"
         })
         
+    except HTTPException as e:
+        raise e
     except Exception as e:
         print(f"[ERROR] Error publishing to WordPress: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({
-            "error": f"Failed to publish to WordPress: {str(e)}",
-            "success": False
-        }), 500
+        raise HTTPException(status_code=500, detail=f"Failed to publish to WordPress: {str(e)}")

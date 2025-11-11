@@ -190,7 +190,8 @@ function Home() {
                 return `${BACKEND_URL}/static/generated/${img}`
               }
             }) : [],
-            websiteIdea: `${formData.siteName} - ${formData.businessCategory}`
+            websiteIdea: `${formData.siteName} - ${formData.businessCategory}`,
+            fullFormData: formData // Pass the entire formData object
           } 
         })
       } else {
@@ -200,18 +201,26 @@ function Home() {
       console.error('[ERROR] Error creating website:', err)
       console.error('[ERROR] Response:', err.response?.data)
       console.error('[ERROR] Status:', err.response?.status)
-      
-      const errorMessage = err.response?.data?.error || 
-                          err.response?.data?.message || 
-                          err.message || 
-                          'An error occurred while creating your website'
+
+      let errorMessage = 'An unexpected error occurred.';
+
+      if (err.code === 'ERR_NETWORK') {
+        errorMessage = 'Network Error: Could not connect to the server. Please ensure the backend server is running and accessible (e.g., no firewall issues or incorrect URL).';
+      } else if (err.response) {
+        // Server responded with a status other than 2xx
+        errorMessage = err.response.data?.error || err.response.data?.message || `Server responded with status ${err.response.status}`;
+        if (err.response.status === 415) {
+          errorMessage = `Content type error: ${errorMessage}. Please check browser console for details.`;
+        }
+      } else if (err.request) {
+        // Request was made but no response was received
+        errorMessage = 'No response from server. It might be down or unreachable.';
+      } else {
+        // Something happened in setting up the request that triggered an Error
+        errorMessage = err.message;
+      }
       
       setError(errorMessage)
-      
-      // If it's a 415 error, provide specific guidance
-      if (err.response?.status === 415) {
-        setError(`Content type error: ${errorMessage}. Please check browser console for details.`)
-      }
     } finally {
       setLoading(false)
     }

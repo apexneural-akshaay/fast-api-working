@@ -348,14 +348,14 @@ class WordPressPublisher:
                     endpoint,
                     data=image_data,
                     headers=headers,
-                    timeout=30
+                    timeout=120 # Increased timeout for image upload to 120 seconds
                 )
             else:
                 response = requests.post(
                     endpoint,
                     data=image_data,
                     headers=headers,
-                    timeout=30,
+                    timeout=120, # Increased timeout for image upload to 120 seconds
                     auth=(self.wp_username, self.wp_password) if not self.use_cookie_auth else None
                 )
             

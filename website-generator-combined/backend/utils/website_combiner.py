@@ -1,9 +1,19 @@
 """Website combiner - combines all components into final HTML"""
 
 from typing import Dict, List, Optional
-from google import genai
-from google.genai import types
-from utils.api_keys import get_gemini_key, rotate_gemini_key, is_rate_limit_error, has_multiple_keys, _key_manager
+from openai import OpenAI
+# from google import genai # Comment out direct Gemini import
+# from google.genai import types # Comment out types for Gemini config
+import requests # Import requests for OpenRouter
+import json # Import json for OpenRouter payload
+import time # Import time for delays
+# import re # Removed re for regex operations
+from utils.api_keys import (
+    get_openai_key, rotate_openai_key, is_rate_limit_error_openai, has_multiple_keys_openai,
+    # get_gemini_key, rotate_gemini_key, is_rate_limit_error_gemini, has_multiple_keys_gemini, # Comment out direct Gemini key functions
+    get_openrouter_key, rotate_openrouter_key, is_rate_limit_error_openrouter, has_multiple_keys_openrouter,
+    _key_manager
+) # Import OpenAI and OpenRouter key functions
 from utils.prompts import get_combination_prompt
 
 
@@ -46,14 +56,12 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
             print(f"[WARN] Only {len(ordered_components)} components provided, expected 8")
             print(f"[WARN] Missing components may cause issues in final HTML")
         
-        gemini_key = get_gemini_key()
-        if not gemini_key:
-            raise Exception("GEMINI_API_KEY not configured")
+        # Use OpenRouter key for this final combination step
+        openrouter_key = get_openrouter_key() # Fetch key from environment
+        if not openrouter_key:
+            raise Exception("OPENROUTER_API_KEY not configured for final combination")
         
-        # Create Gemini client
-        gemini_client = genai.Client(api_key=gemini_key)
-        
-        # Get combination prompt (use ordered components)
+        # Get combination prompt (use ordered components) - should embed all HTML content
         combination_prompt = get_combination_prompt(
             all_components=ordered_components,
             form_data=form_data,
@@ -65,32 +73,48 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
         )
         
         # Generate combined HTML with retry on rate limit
-        all_keys = _key_manager.get_all_keys()
-        max_retries = len(all_keys) if all_keys else 1
+        # Use openrouter_manager for this section
+        if _key_manager.openrouter_manager is None:
+             _ = get_openrouter_key()
+
+        all_openrouter_keys = _key_manager.openrouter_manager.get_all_keys()
+        max_retries_openrouter = len(all_openrouter_keys) if all_openrouter_keys else 1
         
-        for attempt in range(max_retries):
+        for attempt in range(max_retries_openrouter):
             try:
-                print(f"[LOG] Combination attempt {attempt + 1}/{max_retries}...")
+                print(f"[LOG] Combination attempt {attempt + 1}/{max_retries_openrouter} with OpenRouter (Gemini)...")
                 
-                # Use gemini-2.5-pro for final combining to avoid token limit issues
-                response = gemini_client.models.generate_content(
-                    model="gemini-2.5-pro",
-                    contents=combination_prompt,
-                    config=types.GenerateContentConfig(
-                        temperature=0.2,
-                        max_output_tokens=32000
-                    )
+                messages = [
+                    {"role": "user", "content": [{"type": "text", "text": combination_prompt}]}
+                ]
+
+                headers = {
+                    "Authorization": f"Bearer {openrouter_key}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "http://localhost", # Optional, for OpenRouter analytics
+                    "X-Title": "Website Builder AI", # Optional, for OpenRouter analytics
+                }
+
+                payload = {
+                    "model": "google/gemini-2.0-flash-001",
+                    "messages": messages,
+                    "max_tokens": 32000 # Max output tokens for combination
+                }
+
+                response = requests.post(
+                    url="https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    data=json.dumps(payload)
                 )
+                response.raise_for_status() # Raise an HTTPError for bad responses (4xx or 5xx)
                 
-                if not response.candidates or not response.candidates[0].content:
-                    raise Exception("No response from Gemini")
+                response_json = response.json()
+
+                if not response_json.get('choices') or not response_json['choices'][0].get('message') or not response_json['choices'][0]['message'].get('content'):
+                    print("[WARN] OpenRouter/Gemini API returned empty response or no content.")
+                    raise Exception("No response from OpenRouter/Gemini")
                 
-                # Extract text from response
-                parts = response.candidates[0].content.parts
-                if not parts:
-                    raise Exception("Empty response from Gemini")
-                
-                html_code = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
+                html_code = response_json['choices'][0]['message']['content'].strip()
                 
                 # Clean up markdown code blocks if present
                 if '```html' in html_code:
@@ -100,32 +124,29 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
                 
                 # Ensure it starts with <!DOCTYPE
                 if not html_code.startswith('<!DOCTYPE'):
-                    # Try to find DOCTYPE in the code
                     if '<!DOCTYPE' in html_code:
                         html_code = html_code[html_code.find('<!DOCTYPE'):]
                     else:
-                        # Add DOCTYPE if missing
                         html_code = f"<!DOCTYPE html>\n{html_code}"
-                
+
+                # Removed POST-PROCESSING for image paths to avoid regex issues.
+                # The LLM is now solely responsible for generating correct static image paths.
+                # Frontend's ImageGallery onError will handle any malformed paths with a placeholder.
+
                 # Verify all components are included
                 missing_components = []
                 for comp_name in all_components.keys():
-                    # Check if component name appears in HTML (case-insensitive)
                     comp_lower = comp_name.lower()
                     html_lower = html_code.lower()
-                    # Look for component name in comments, IDs, classes, or content
                     if comp_lower not in html_lower:
                         missing_components.append(comp_name)
                 
                 if missing_components:
                     print(f"[WARN] Some components may be missing: {missing_components}")
                     print("[WARN] This might be a false positive - checking component content...")
-                    # Double-check by looking for component-specific content
                     for comp_name in missing_components[:]:
                         comp_code = all_components[comp_name]
-                        # Check if any unique part of component code exists in HTML
                         if len(comp_code) > 50:
-                            # Look for a unique substring from the component
                             unique_part = comp_code[50:200].strip()
                             if unique_part and unique_part.lower() in html_lower:
                                 missing_components.remove(comp_name)
@@ -133,14 +154,10 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
                 if missing_components:
                     print(f"[ERROR] Components confirmed missing: {missing_components}")
                     print("[ERROR] Regenerating with emphasis on including all components...")
-                    # Could retry here, but for now just warn
                 
                 # Ensure proper spacing between sections
-                # Add spacing CSS if not present
                 if 'padding-top: 80px' not in html_code and 'py-5' not in html_code:
-                    # Try to inject spacing CSS
                     if '<style>' in html_code:
-                        # Add spacing rule to existing style tag
                         spacing_css = """
         /* Ensure proper spacing between sections */
         section, .section, [class*="section"] {
@@ -153,23 +170,35 @@ def combine_components(all_components: Dict[str, str], form_data: Dict,
                 print(f"[LOG] ✓ Successfully combined all components (verified {len(all_components) - len(missing_components)}/{len(all_components)} present)")
                 return html_code
                 
+            except requests.exceptions.HTTPError as e:
+                print(f"[WARN] HTTP Error from OpenRouter: {e.response.status_code} - {e.response.text[:200]}")
+                if _key_manager.openrouter_manager.is_rate_limit_error(e):
+                    print("[LOG] Rate limit detected from OpenRouter, rotating to next key...")
+                    if has_multiple_keys_openrouter() and rotate_openrouter_key():
+                        time.sleep(5) # Delay before retrying
+                        continue
+                    else:
+                        print("[WARN] No more OpenRouter keys to rotate, exhausting retries.")
+                if attempt == max_retries_openrouter - 1:
+                    raise Exception(f"Failed to combine components after {max_retries_openrouter} attempts: {str(e)}")
+                else:
+                    # For non-rate-limit errors, or if rotation failed, fail immediately
+                    raise Exception(f"Failed to combine components: {str(e)}")
             except Exception as e:
                 error_str = str(e)
-                is_rate_limit = is_rate_limit_error(e)
+                is_rate_limit = is_rate_limit_error_openrouter(e) # Use OpenRouter-specific rate limit check
                 
                 print(f"[WARN] Combination attempt {attempt + 1} failed: {error_str[:200]}")
                 
-                if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
-                    print(f"[LOG] Rate limit detected, rotating to next key...")
-                    rotate_gemini_key()
-                    gemini_key = get_gemini_key()
-                    gemini_client = genai.Client(api_key=gemini_key)
+                if is_rate_limit and has_multiple_keys_openrouter() and attempt < max_retries_openrouter - 1:
+                    print(f"[LOG] Rate limit detected, rotating to next OpenRouter key...")
+                    rotate_openrouter_key()
+                    time.sleep(5) # Delay before retrying
                     continue
-                elif attempt < max_retries - 1:
-                    if has_multiple_keys():
-                        rotate_gemini_key()
-                        gemini_key = get_gemini_key()
-                        gemini_client = genai.Client(api_key=gemini_key)
+                elif attempt < max_retries_openrouter - 1:
+                    if has_multiple_keys_openrouter():
+                        rotate_openrouter_key()
+                        time.sleep(5) # Delay before retrying
                     continue
                 else:
                     raise

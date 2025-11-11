@@ -1,21 +1,32 @@
 """Component generation system for individual website components"""
 
 from typing import Dict, List, Optional
-from google import genai
-from google.genai import types
+from openai import OpenAI # Keep OpenAI for image generation
+# from google import genai # Comment out direct Gemini import
+# from google.genai import types # Comment out types for Gemini config
+import base64
 from PIL import Image
 from io import BytesIO
 import os
-from utils.api_keys import get_gemini_key, rotate_gemini_key, is_rate_limit_error, has_multiple_keys, _key_manager
+import requests # Import requests for OpenRouter
+import json # Import json for OpenRouter payload
+from utils.api_keys import (
+    get_openai_key, rotate_openai_key, is_rate_limit_error_openai, has_multiple_keys_openai,
+    # get_gemini_key, rotate_gemini_key, is_rate_limit_error_gemini, has_multiple_keys_gemini, # Comment out direct Gemini key functions
+    get_openrouter_key, rotate_openrouter_key, is_rate_limit_error_openrouter, has_multiple_keys_openrouter,
+    _key_manager
+)
 from utils.bootstrap_docs import get_or_upload_bootstrap_docs
 from utils.prompts import get_component_prompt
+import time # Import time for delays
+import shutil # Import shutil for file copying
 
 
-def generate_image_for_component(component_info: Dict, business_category: str, 
+def generate_image_for_component(component_info: Dict, business_category: str,
                                  business_sub_category: str, theme_color: str,
-                                 timestamp: str, gemini_client: genai.Client) -> Optional[str]:
+                                 timestamp: str, openai_client: OpenAI) -> Optional[str]:
     """
-    Generate an image for a component on-demand using Gemini image API
+    Generate an image for a component on-demand using OpenAI image API
     
     Args:
         component_info: Component dict with image_prompt, image_dimensions, etc.
@@ -23,7 +34,7 @@ def generate_image_for_component(component_info: Dict, business_category: str,
         business_sub_category: Business subcategory
         theme_color: Theme color
         timestamp: Timestamp for unique filename
-        gemini_client: Gemini client instance
+        openai_client: OpenAI client instance
         
     Returns:
         Image URL (relative path) or None if failed
@@ -36,6 +47,10 @@ def generate_image_for_component(component_info: Dict, business_category: str,
             print(f"[WARN] No image prompt for component {comp_name}, skipping image generation")
             return None
         
+        # Fallback image paths
+        hero_fallback_path = "/static/generated/hero_20251105_142354_0.png"
+        additional_fallback_path = "/static/generated/additional_20251106_160031_2.png"
+
         print(f"[LOG] Generating image for component: {comp_name}")
         print(f"[LOG] Image prompt: {image_prompt[:100]}...")
         
@@ -43,76 +58,89 @@ def generate_image_for_component(component_info: Dict, business_category: str,
         os.makedirs('static/generated', exist_ok=True)
         
         # Try to generate image with retry on rate limit
-        all_keys = _key_manager.get_all_keys()
-        max_retries = len(all_keys) if all_keys else 1
+        # Use _key_manager for OpenAI images
+        if _key_manager.openai_manager is None:
+             _ = get_openai_key()
+
+        all_openai_keys = _key_manager.openai_manager.get_all_keys()
+        max_retries = len(all_openai_keys) if all_openai_keys else 1
         
         for attempt in range(max_retries):
             try:
                 print(f"[LOG] Image generation attempt {attempt + 1}/{max_retries} for {comp_name}...")
                 
-                # Generate image
-                img_response = gemini_client.models.generate_content(
-                    model="gemini-2.0-flash-exp-image-generation",
-                    contents=image_prompt,
-                    config=types.GenerateContentConfig(
-                        response_modalities=['Text', 'Image']
-                    )
-                )
+                # Use the provided openai_client which is already configured
+                print(f"[LOG] Image generation for {comp_name} - DALL-E prompt: {image_prompt[:100]}...")
                 
-                # Extract and save image
-                parts = img_response.candidates[0].content.parts if img_response.candidates else []
-                for part in parts:
-                    inline = getattr(part, 'inline_data', None)
-                    if inline and getattr(inline, 'data', None):
-                        try:
-                            img_bytes = inline.data
-                            image = Image.open(BytesIO(img_bytes))
-                            
-                            # Create filename based on component name
-                            comp_slug = comp_name.lower().replace(' ', '_').replace('-', '_')
-                            filename = f"{comp_slug}_{timestamp}.png"
-                            image_path = f"static/generated/{filename}"
-                            
-                            # Save image
-                            image.save(image_path)
-                            image_url = f"/static/generated/{filename}"
-                            
-                            print(f"[LOG] ✓ Image generated successfully for {comp_name}: {filename}")
-                            return image_url
-                        except Exception as save_err:
-                            print(f"[WARN] Failed saving image for {comp_name}: {save_err}")
-                            continue
+                img_response = openai_client.images.generate(
+                    model="dall-e-3",
+                    prompt=image_prompt,
+                    n=1,
+                    size="1024x1024"
+                )
+
+                if img_response.data and img_response.data[0].url:
+                    dalle_url = img_response.data[0].url
+                    print(f"[LOG] DALL-E generated URL for {comp_name}: {dalle_url}")
+                    
+                    # Download and save image locally
+                    response = requests.get(dalle_url, stream=True)
+                    response.raise_for_status()
+                    
+                    # Create filename based on component name
+                    comp_slug = comp_name.lower().replace(' ', '_').replace('-', '_')
+                    filename = f"{comp_slug}_{timestamp}.png"
+                    image_path = os.path.join('static/generated', filename)
+                    
+                    with open(image_path, 'wb') as out_file:
+                        shutil.copyfileobj(response.raw, out_file)
+                    
+                    local_image_url = f"/static/generated/{filename}"
+                    print(f"[LOG] ✓ Image downloaded and saved locally for {comp_name}: {local_image_url}")
+                    return local_image_url
                 
                 print(f"[WARN] No image data in response for {comp_name}")
                 
             except Exception as e:
                 error_str = str(e)
-                is_rate_limit = is_rate_limit_error(e)
+                is_rate_limit = is_rate_limit_error_openai(e)
                 
                 print(f"[WARN] Image generation attempt {attempt + 1} failed for {comp_name}: {error_str[:200]}")
                 
-                if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
+                if is_rate_limit and has_multiple_keys_openai() and attempt < max_retries - 1:
                     print(f"[LOG] Rate limit detected, rotating to next key...")
-                    rotate_gemini_key()
-                    gemini_key = get_gemini_key()
-                    gemini_client = genai.Client(api_key=gemini_key)
+                    rotate_openai_key()
+                    openai_client = OpenAI(api_key=get_openai_key())
+                    time.sleep(5) # Add delay after rotation
                     continue
-                elif has_multiple_keys() and attempt < max_retries - 1:
-                    rotate_gemini_key()
-                    gemini_key = get_gemini_key()
-                    gemini_client = genai.Client(api_key=gemini_key)
+                elif has_multiple_keys_openai() and attempt < max_retries - 1:
+                    rotate_openai_key()
+                    openai_client = OpenAI(api_key=get_openai_key())
+                    time.sleep(5) # Add delay after rotation
                     continue
                 else:
                     break
         
         print(f"[ERROR] Failed to generate image for {comp_name} after {max_retries} attempts")
-        return None
+        
+        # FALLBACK: Return a local image path if all attempts fail
+        if comp_name == "Hero":
+            print(f"[WARN] Falling back to default Hero image: {hero_fallback_path}")
+            return hero_fallback_path
+        else:
+            print(f"[WARN] Falling back to default additional image: {additional_fallback_path}")
+            return additional_fallback_path
         
     except Exception as e:
         print(f"[ERROR] Error in generate_image_for_component for {comp_name}: {e}")
         import traceback
         traceback.print_exc()
-        return None
+        
+        # Secondary fallback in case of unexpected errors
+        if comp_name == "Hero":
+            return hero_fallback_path
+        else:
+            return additional_fallback_path
 
 
 def _is_permission_error(error: Exception) -> bool:
@@ -134,16 +162,19 @@ def _is_permission_error(error: Exception) -> bool:
     return False
 
 
-def generate_component(component_name: str, component_purpose: str, form_data: Dict,
-                      image_urls: List[str], logo_url: str, theme_color: str,
-                      font_name: str, business_category: str, business_sub_category: str,
-                      gemini_client: genai.Client, bootstrap_files: List,
-                      component_design_info: Optional[Dict] = None,
-                      image_prompts_info: Optional[Dict] = None) -> Optional[str]:
+async def generate_component(component_name: str, component_purpose: str, form_data: Dict,
+                           image_urls: List[str],
+                           theme_color: str, font_name: str, business_category: str, business_sub_category: str,
+                           openrouter_key: str, # Add openrouter_key as a direct argument
+                           logo_url: Optional[str] = None, favicon_url: Optional[str] = None,
+                           bootstrap_files: Optional[Dict[str, str]] = None,
+                           component_design_info: Optional[Dict] = None,
+                           image_prompts_info: Optional[Dict] = None) -> Optional[str]:
     """
     Generate a single component using LLM with retry, key rotation, and Bootstrap doc refresh
     """
     print(f"[LOG] Generating component: {component_name}...")
+    print(f"[DEBUG] openrouter_key received in generate_component: {openrouter_key[:5]}...{openrouter_key[-5:]}") # Debugging key
 
     # Get component prompt once (independent of retries)
     component_prompt = get_component_prompt(
@@ -152,6 +183,7 @@ def generate_component(component_name: str, component_purpose: str, form_data: D
         form_data=form_data,
         image_urls=image_urls,
         logo_url=logo_url,
+        favicon_url=favicon_url, # Pass favicon_url
         theme_color=theme_color,
         font_name=font_name,
         business_category=business_category,
@@ -160,45 +192,66 @@ def generate_component(component_name: str, component_purpose: str, form_data: D
         image_prompts_info=image_prompts_info
     )
 
-    def build_contents(include_bootstrap: bool) -> List:
-        contents_list = [component_prompt]
+    def build_contents(include_bootstrap: bool) -> List[str]:
+        contents_list: List[str] = [component_prompt]
         if include_bootstrap and bootstrap_files:
             for file_uri, mime_type in bootstrap_files:
-                contents_list.append(types.Part.from_uri(file_uri=file_uri, mime_type=mime_type))
+                try:
+                    with open(file_uri.replace('file://', ''), 'r') as f:
+                        bootstrap_content = f.read()
+                    contents_list.append(f"Bootstrap documentation ({os.path.basename(file_uri)}):\n{bootstrap_content}")
+                except Exception as e:
+                    print(f"[WARN] Could not read bootstrap file {file_uri}: {e}")
         return contents_list
 
     # Retry with key rotation
-    all_keys = _key_manager.get_all_keys()
-    max_retries = len(all_keys) if all_keys else 1
+    if _key_manager.openrouter_manager is None:
+        # _ = get_openrouter_key()
+        pass # No need to re-initialize if key is passed directly
+
+    all_openrouter_keys = _key_manager.openrouter_manager.get_all_keys()
+    max_retries = len(all_openrouter_keys) if all_openrouter_keys else 1
 
     use_bootstrap_docs = True if bootstrap_files else False
     last_error: Optional[Exception] = None
+    retry_delay = 5 # seconds
 
     for attempt in range(max_retries):
         try:
-            print(f"[LOG] Component generation attempt {attempt + 1}/{max_retries} for {component_name}...")
+            print(f"[LOG] Component generation attempt {attempt + 1}/{max_retries} for {component_name} with OpenRouter (Gemini)...")
+            
+            messages = [
+                {"role": "user", "content": [{"type": "text", "text": item}]} for item in build_contents(include_bootstrap=use_bootstrap_docs)
+            ]
 
-            response = gemini_client.models.generate_content(
-                model="gemini-2.0-flash-exp",
-                contents=build_contents(include_bootstrap=use_bootstrap_docs),
-                config=types.GenerateContentConfig(
-                    temperature=0.3,
-                    max_output_tokens=16000
-                )
+            headers = {
+                "Authorization": f"Bearer {openrouter_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost", # Optional, for OpenRouter analytics
+                "X-Title": "Website Builder AI", # Optional, for OpenRouter analytics
+            }
+
+            payload = {
+                "model": "google/gemini-2.0-flash-001",
+                "messages": messages,
+                "max_tokens": 16000 # Max output tokens for component generation
+            }
+
+            response = requests.post(
+                url="https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                data=json.dumps(payload)
             )
+            response.raise_for_status() # Raise an HTTPError for bad responses (4xx or 5xx)
+            
+            response_json = response.json()
 
-            if not response.candidates or not response.candidates[0].content:
-                print(f"[WARN] No response for component {component_name}")
-                last_error = Exception("Empty response from Gemini")
+            if not response_json.get('choices') or not response_json['choices'][0].get('message') or not response_json['choices'][0]['message'].get('content'):
+                print(f"[WARN] No response for component {component_name} from OpenRouter/Gemini")
+                last_error = Exception("Empty response from OpenRouter/Gemini")
                 continue
 
-            parts = response.candidates[0].content.parts
-            if not parts:
-                print(f"[WARN] Empty response parts for component {component_name}")
-                last_error = Exception("Empty response parts from Gemini")
-                continue
-
-            component_code = parts[0].text.strip() if hasattr(parts[0], 'text') else str(parts[0])
+            component_code = response_json['choices'][0]['message']['content'].strip()
 
             if '```html' in component_code:
                 component_code = component_code.split('```html')[1].split('```')[0].strip()
@@ -208,82 +261,86 @@ def generate_component(component_name: str, component_purpose: str, form_data: D
             print(f"[LOG] ✓ Successfully generated component: {component_name}")
             return component_code
 
+        except requests.exceptions.HTTPError as e:
+            last_error = e
+            print(f"[WARN] HTTP Error from OpenRouter: {e.response.status_code} - {e.response.text[:200]}")
+            if _key_manager.openrouter_manager.is_rate_limit_error(e):
+                print("[LOG] Rate limit detected from OpenRouter, rotating to next key...")
+                if has_multiple_keys_openrouter() and rotate_openrouter_key():
+                    time.sleep(retry_delay) # Delay before retrying
+                    # No client to re-initialize for requests, just re-attempt with new key
+                    continue
+                else:
+                    print("[WARN] No more OpenRouter keys to rotate, exhausting retries.")
+            if attempt == max_retries - 1:
+                raise Exception(f"Failed to generate component after {max_retries} attempts: {str(e)}")
+            else:
+                # For non-rate-limit errors, or if rotation failed, fail immediately
+                raise Exception(f"Failed to generate component: {str(e)}")
         except Exception as e:
             last_error = e
             error_str = str(e)
-            is_rate_limit = is_rate_limit_error(e)
+            is_rate_limit = is_rate_limit_error_openrouter(e)
             is_permission = _is_permission_error(e)
 
             print(f"[WARN] Component generation attempt {attempt + 1} failed for {component_name}: {error_str[:200]}")
 
-            # Handle permission errors (e.g., Bootstrap file access)
             if is_permission:
                 print(f"[LOG] Permission error detected while generating {component_name}. Refreshing Bootstrap docs accessible to current key...")
-                refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
-                if refreshed_files:
-                    bootstrap_files.clear()
-                    bootstrap_files.extend(refreshed_files)
-                    use_bootstrap_docs = True
-                    print(f"[LOG] Refreshed {len(refreshed_files)} Bootstrap doc(s) for current key")
-                else:
-                    print(f"[WARN] Unable to refresh Bootstrap docs for {component_name}. Will attempt without Bootstrap files.")
-                    bootstrap_files.clear()
-                    use_bootstrap_docs = False
-                # Retry with same key (no rotation)
+                # This part needs adjustment, get_or_upload_bootstrap_docs currently expects genai.Client
+                # For now, we will skip refreshing bootstrap docs with OpenRouter
+                print("[WARN] Bootstrap doc refresh not supported with OpenRouter yet.")
+                bootstrap_files.clear()
+                use_bootstrap_docs = False
                 continue
 
-            if is_rate_limit and has_multiple_keys() and attempt < max_retries - 1:
+            if is_rate_limit and has_multiple_keys_openrouter() and attempt < max_retries - 1:
                 print(f"[LOG] Rate limit detected, rotating to next key...")
-                rotate_gemini_key()
-                gemini_key = get_gemini_key()
-                gemini_client = genai.Client(api_key=gemini_key)
-                # Refresh Bootstrap docs for new key if needed
-                if use_bootstrap_docs:
-                    refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
-                    if refreshed_files:
-                        bootstrap_files.clear()
-                        bootstrap_files.extend(refreshed_files)
-                        print(f"[LOG] Reloaded Bootstrap docs after key rotation ({len(refreshed_files)} file(s))")
-                    else:
-                        print(f"[WARN] Could not load Bootstrap docs after key rotation. Falling back to no Bootstrap docs.")
-                        bootstrap_files.clear()
-                        use_bootstrap_docs = False
+                rotate_openrouter_key()
+                time.sleep(retry_delay)
+                # Bootstrap docs will not be reloaded for OpenRouter
                 continue
 
-            # Other errors - rotate if more keys available, otherwise break for fallback
-            if has_multiple_keys() and attempt < max_retries - 1:
+            if has_multiple_keys_openrouter() and attempt < max_retries - 1:
                 print(f"[LOG] Switching to next key to retry component generation...")
-                rotate_gemini_key()
-                gemini_key = get_gemini_key()
-                gemini_client = genai.Client(api_key=gemini_key)
-                if use_bootstrap_docs:
-                    refreshed_files = get_or_upload_bootstrap_docs(gemini_client)
-                    if refreshed_files:
-                        bootstrap_files.clear()
-                        bootstrap_files.extend(refreshed_files)
-                        print(f"[LOG] Reloaded Bootstrap docs after key switch ({len(refreshed_files)} file(s))")
-                    else:
-                        bootstrap_files.clear()
-                        use_bootstrap_docs = False
+                rotate_openrouter_key()
+                time.sleep(retry_delay)
+                # Bootstrap docs will not be reloaded for OpenRouter
                 continue
 
             print(f"[ERROR] Failed to generate component {component_name} after attempt {attempt + 1}: {error_str[:200]}")
 
-    # Final fallback: try generating without Bootstrap docs if we haven't already
     if use_bootstrap_docs:
         print(f"[WARN] Attempting final fallback for {component_name} without Bootstrap docs...")
         try:
-            response = gemini_client.models.generate_content(
-                model="gemini-2.0-flash-exp",
-                contents=build_contents(include_bootstrap=False),
-                config=types.GenerateContentConfig(
-                    temperature=0.3,
-                    max_output_tokens=16000
-                )
-            )
+            messages = [
+                {"role": "user", "content": [{"type": "text", "text": item}]} for item in build_contents(include_bootstrap=False)
+            ]
 
-            if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
-                component_code = response.candidates[0].content.parts[0].text.strip()
+            headers = {
+                "Authorization": f"Bearer {openrouter_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost", # Optional, for OpenRouter analytics
+                "X-Title": "Website Builder AI", # Optional, for OpenRouter analytics
+            }
+
+            payload = {
+                "model": "google/gemini-2.0-flash-001",
+                "messages": messages,
+                "max_tokens": 16000
+            }
+
+            response = requests.post(
+                url="https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                data=json.dumps(payload)
+            )
+            response.raise_for_status() # Raise an HTTPError for bad responses (4xx or 5xx)
+
+            response_json = response.json()
+
+            if response_json.get('choices') and response_json['choices'][0].get('message') and response_json['choices'][0]['message'].get('content'):
+                component_code = response_json['choices'][0]['message']['content'].strip()
                 if '```html' in component_code:
                     component_code = component_code.split('```html')[1].split('```')[0].strip()
                 elif '```' in component_code:
@@ -300,9 +357,11 @@ def generate_component(component_name: str, component_purpose: str, form_data: D
     return None
 
 
-def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[str],
+async def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[str],
                            logo_url: str, favicon_url: str, theme_color: str,
                            font_name: str, business_category: str, business_sub_category: str,
+                           openai_client: OpenAI, # Add openai_client for image generation
+                           openrouter_key: str, # Add openrouter_key for text generation
                            image_prompts_info: Optional[Dict] = None) -> Dict[str, str]:
     """
     Generate all 8 components (4 fixed + 4 dynamic) in proper order
@@ -317,18 +376,17 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
         from datetime import datetime
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         
-        gemini_key = get_gemini_key()
-        if not gemini_key:
-            raise Exception("GEMINI_API_KEY not configured")
+        # Initialize OpenRouter key for component generation (Gemini via OpenRouter)
+        # openrouter_key = get_openrouter_key() # Fetch key from environment
+        # if not openrouter_key:
+        #     raise Exception("OPENROUTER_API_KEY not configured for component generation")
         
-        # Create Gemini client
-        gemini_client = genai.Client(api_key=gemini_key)
-        
-        # Get Bootstrap docs
-        bootstrap_files = get_or_upload_bootstrap_docs(gemini_client)
-        if bootstrap_files:
-            print(f"[LOG] Using {len(bootstrap_files)} Bootstrap documentation file(s)")
-        
+        # Get Bootstrap docs (will be passed to generate_component)
+        # Note: get_or_upload_bootstrap_docs currently expects genai.Client. 
+        # For OpenRouter, we will pass the key directly, and eventually adapt this utility.
+        bootstrap_files = [] # Initialize empty for now
+        # TODO: Adapt get_or_upload_bootstrap_docs to work with OpenRouter or remove if not needed.
+
         # Get all_components from plan (new structure)
         all_components_from_plan = plan_data.get('all_components', [])
         
@@ -390,7 +448,7 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
             comp_order = comp.get('order', 999)
             needs_image = comp.get('needs_image', False)
             
-            # STEP 1: Generate image on-demand if this component needs one
+            # STEP 1: Generate image on-demand if this component needs one (using OpenAI client)
             if needs_image:
                 print(f"[LOG] Component {comp_order} ({comp_name}) needs an image - generating now...")
                 image_url = generate_image_for_component(
@@ -399,7 +457,7 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
                     business_sub_category=business_sub_category,
                     theme_color=theme_color,
                     timestamp=timestamp,
-                    gemini_client=gemini_client
+                    openai_client=openai_client # Pass openai_client for image generation
                 )
                 
                 if image_url:
@@ -417,30 +475,31 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
                 'image_usage': comp.get('image_usage', '')
             }
             
-            # STEP 2: Generate component HTML
+            # STEP 2: Generate component HTML (using OpenRouter key)
             print(f"[LOG] Generating component {comp_order}: {comp_name}...")
             
-            comp_code = generate_component(
+            # Pass logo_url and favicon_url directly
+            comp_code = await generate_component(
                 component_name=comp_name,
                 component_purpose=comp_purpose,
                 form_data=form_data,
                 image_urls=generated_image_urls,  # Pass all generated images so far
-                logo_url=logo_url,
                 theme_color=theme_color,
                 font_name=font_name,
                 business_category=business_category,
                 business_sub_category=business_sub_category,
-                gemini_client=gemini_client,
+                openrouter_key=openrouter_key, # Pass the openrouter_key here
+                logo_url=logo_url,  # Pass the logo_url to individual component generation
+                favicon_url=favicon_url, # Pass the favicon_url to individual component generation
                 bootstrap_files=bootstrap_files,
                 component_design_info=component_design_info,
                 image_prompts_info=image_prompts_info
             )
             
             if comp_code:
+                print(f"[LOG] Raw HTML for {comp_name} component:\n{comp_code[:1000]}...\n") # Log first 1000 chars
                 components[comp_name] = comp_code
                 print(f"[LOG] ✓ Component {comp_order} ({comp_name}) generated successfully")
-            else:
-                print(f"[WARN] ✗ Failed to generate component {comp_order} ({comp_name}), skipping...")
         
         # Verify Contact and Footer are present
         if 'Contact' not in components:
@@ -448,17 +507,18 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
             # Try to regenerate Contact
             contact_comp = next((c for c in all_components_from_plan if c.get('name') == 'Contact'), None)
             if contact_comp:
-                contact_code = generate_component(
+                contact_code = await generate_component(
                     component_name='Contact',
                     component_purpose=contact_comp.get('purpose', 'Contact form with mailto: link'),
                     form_data=form_data,
                     image_urls=generated_image_urls,
                     logo_url=logo_url,
+                    favicon_url=favicon_url, # Pass favicon_url
                     theme_color=theme_color,
                     font_name=font_name,
                     business_category=business_category,
                     business_sub_category=business_sub_category,
-                    gemini_client=gemini_client,
+                    openrouter_key=openrouter_key, # Pass openrouter_key
                     bootstrap_files=bootstrap_files,
                     component_design_info=None,
                     image_prompts_info=image_prompts_info
@@ -472,17 +532,18 @@ def generate_all_components(plan_data: Dict, form_data: Dict, image_urls: List[s
             # Try to regenerate Footer
             footer_comp = next((c for c in all_components_from_plan if c.get('name') == 'Footer'), None)
             if footer_comp:
-                footer_code = generate_component(
+                footer_code = await generate_component(
                     component_name='Footer',
                     component_purpose=footer_comp.get('purpose', 'Footer with social links, copyright, and company information'),
                     form_data=form_data,
                     image_urls=generated_image_urls,
                     logo_url=logo_url,
+                    favicon_url=favicon_url, # Pass favicon_url
                     theme_color=theme_color,
                     font_name=font_name,
                     business_category=business_category,
                     business_sub_category=business_sub_category,
-                    gemini_client=gemini_client,
+                    openrouter_key=openrouter_key, # Pass openrouter_key
                     bootstrap_files=bootstrap_files,
                     component_design_info=None,
                     image_prompts_info=image_prompts_info
