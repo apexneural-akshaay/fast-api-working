@@ -15,6 +15,13 @@ from routes.generate_image import router as generate_image_router
 
 app = FastAPI(title="AI Website Builder Backend")
 
+# Middleware to add Cross-Origin-Resource-Policy header
+@app.middleware("http")
+async def add_cross_origin_resource_policy_header(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+    return response
+
 # CORS setup
 # Allowing all origins for development to avoid issues with file:// frontend
 origins = [os.getenv("FRONTEND_URL", "http://localhost:5173")]
@@ -26,8 +33,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount static files directory for generated images
-app.mount("/static", StaticFiles(directory="static"), name="static")
+# Remove the default StaticFiles mount
+# app.mount("/static", StaticFiles(directory="static"), name="static")
+
+from fastapi.responses import FileResponse # Import FileResponse
+
+@app.get("/static/{filepath:path}")
+async def serve_static(filepath: str):
+    file_path = os.path.join("static", filepath)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    response = FileResponse(file_path)
+    response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+    response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    return response
 
 # Ensure the static/generated directory exists
 os.makedirs('static/generated', exist_ok=True)

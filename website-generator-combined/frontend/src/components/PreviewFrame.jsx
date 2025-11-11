@@ -40,6 +40,18 @@ function sanitizeHTMLForPreview(htmlCode) {
           console.log('[PreviewFrame] Converted /static/ path to:', converted)
           return converted
         }
+        // Handle static/ paths (e.g., from generated code)
+        if (path.startsWith('static/')) {
+          const converted = `src="${BACKEND_URL}/${path}"`
+          console.log('[PreviewFrame] Converted static/ path to:', converted)
+          return converted
+        }
+        // Handle /generated/ paths (e.g., from backend where /static/ is implicitly handled)
+        if (path.startsWith('/generated/')) {
+          const converted = `src="${BACKEND_URL}/static${path}"`
+          console.log('[PreviewFrame] Converted /generated/ path to:', converted)
+          return converted
+        }
         console.log('[PreviewFrame] Path not matched, keeping original:', match)
         return match
       }
@@ -77,6 +89,12 @@ function sanitizeHTMLForPreview(htmlCode) {
           console.log('[PreviewFrame] Converted static/ path to:', converted)
           return converted
         }
+        // Handle /generated/ paths in CSS urls
+        if (path.startsWith('/generated/')) {
+          const converted = `url("${BACKEND_URL}/static${path}")`
+          console.log('[PreviewFrame] Converted /generated/ CSS url to:', converted)
+          return converted
+        }
         console.log('[PreviewFrame] CSS url not matched, keeping:', match)
         return match
       }
@@ -94,6 +112,8 @@ function PreviewFrame({ url, editableCode }) {
 
   const srcDoc = useMemo(() => {
     if (!editableCode) return ''
+    
+    console.log('[PreviewFrame] Original editableCode:', editableCode.substring(0, 500)); // Log first 500 chars
     
     // Sanitize the HTML code to fix image paths
     let sanitizedHTML = sanitizeHTMLForPreview(editableCode)
