@@ -24,7 +24,7 @@ class OpenAIKeyManager:
                     self.keys.append(key)
         
         primary_key = os.getenv('OPENAI_API_KEY')
-        print(f"[DEBUG] Raw OPENAI_API_KEY from environment: {primary_key}") # Added for debugging
+        # print(f"[DEBUG] Raw OPENAI_API_KEY from environment: {primary_key}") # Added for debugging
         if primary_key and primary_key not in self.keys:
             self.keys.append(primary_key)
         
@@ -42,11 +42,12 @@ class OpenAIKeyManager:
         if len(self.keys) > 1:
             random.shuffle(self.keys)
         
-        print(f"[LOG] Loaded {len(self.keys)} OpenAI API key(s)")
+        # print(f"[LOG] Loaded {len(self.keys)} OpenAI API key(s)")
         for i, key in enumerate(self.keys):
-            print(f"[DEBUG] Key {i+1}: {key[:5]}...{key[-5:]}") # Print partial key for security
+            print(f"[DEBUG] Key Present") # Print partial key for security
         if len(self.keys) > 1:
-            print(f"[LOG] Keys will be rotated automatically on rate limit errors")
+            print("Keys will be rotated automatically on rate limit errors")
+            # print(f"[LOG] Keys will be rotated automatically on rate limit errors")
     
     def get_key(self) -> Optional[str]:
         """Get the current API key"""
@@ -61,7 +62,7 @@ class OpenAIKeyManager:
     def rotate_key(self):
         """Switch to the next API key (call this when getting 429 error)"""
         if len(self.keys) <= 1:
-            print("[WARN] Only one key available, cannot rotate")
+            # print("[WARN] Only one key available, cannot rotate")
             return False
         
         self.current_key_index = (self.current_key_index + 1) % len(self.keys)
@@ -69,7 +70,7 @@ class OpenAIKeyManager:
         return True
     
     def has_multiple_keys(self) -> bool:
-        """Check if multiple keys are available"""
+        # """Check if multiple keys are available"""
         return len(self.keys) > 1
     
     def is_rate_limit_error(self, error: Exception) -> bool:
@@ -134,7 +135,7 @@ class GeminiKeyManager:
                     self.keys.append(key)
         
         primary_key = os.getenv('GEMINI_API_KEY')
-        print(f"[DEBUG] Raw GEMINI_API_KEY from environment: {primary_key}") # Added for debugging
+        # print(f"[DEBUG] Raw GEMINI_API_KEY from environment: {primary_key}") # Added for debugging
         if primary_key and primary_key not in self.keys:
             self.keys.append(primary_key)
         
@@ -152,9 +153,9 @@ class GeminiKeyManager:
         if len(self.keys) > 1:
             random.shuffle(self.keys)
         
-        print(f"[LOG] Loaded {len(self.keys)} Gemini API key(s)")
+        # print(f"[LOG] Loaded {len(self.keys)} Gemini API key(s)")
         for i, key in enumerate(self.keys):
-            print(f"[DEBUG] Key {i+1}: {key[:5]}...{key[-5:]}") # Print partial key for security
+            print(f"[DEBUG] Key Present") # Print partial key for security
         if len(self.keys) > 1:
             print(f"[LOG] Keys will be rotated automatically on rate limit errors")
     
@@ -252,7 +253,7 @@ class OpenRouterKeyManager:
                     self.keys.append(key)
 
         primary_key = os.getenv('OPENROUTER_API_KEY')
-        print(f"[DEBUG] Raw OPENROUTER_API_KEY from environment: {primary_key}")
+        # print(f"[DEBUG] Raw OPENROUTER_API_KEY from environment: {primary_key}")
         if primary_key and primary_key not in self.keys:
             self.keys.append(primary_key)
 
@@ -270,9 +271,9 @@ class OpenRouterKeyManager:
         if len(self.keys) > 1:
             random.shuffle(self.keys)
 
-        print(f"[LOG] Loaded {len(self.keys)} OpenRouter API key(s)")
+        # print(f"[LOG] Loaded {len(self.keys)} OpenRouter API key(s)")
         for i, key in enumerate(self.keys):
-            print(f"[DEBUG] Key {i+1}: {key[:5]}...{key[-5:]}")
+            print(f"[DEBUG] Key Present")
         if len(self.keys) > 1:
             print(f"[LOG] Keys will be rotated automatically on rate limit errors")
 

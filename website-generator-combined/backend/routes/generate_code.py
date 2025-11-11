@@ -96,6 +96,7 @@ async def edit_component(request: Request):
                     lines = lines[:-1]
                 generated_code = '\n'.join(lines)
             print("[LOG] AI returned HTML website successfully")
+            print(f"[LOG] Generated code for edit_component (first 500 chars): {generated_code[:500]}") # Added this line
             return JSONResponse({
                 "code": generated_code.strip(),
                 "success": True

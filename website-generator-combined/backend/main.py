@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-print(f"[DEBUG] Environment variables after load_dotenv():\n  GEMINI_API_KEY = {os.getenv('GEMINI_API_KEY')}\n  GEMINI_API_KEYS = {os.getenv('GEMINI_API_KEYS')}\n  OPENROUTER_API_KEY = {os.getenv('OPENROUTER_API_KEY')}") # Added for debugging
+# print(f"[DEBUG] Environment variables after load_dotenv():\n  GEMINI_API_KEY = {os.getenv('GEMINI_API_KEY')}\n  GEMINI_API_KEYS = {os.getenv('GEMINI_API_KEYS')}\n  OPENROUTER_API_KEY = {os.getenv('OPENROUTER_API_KEY')}") # Added for debugging
 
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException
 from fastapi.responses import JSONResponse
